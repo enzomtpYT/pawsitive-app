@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Starter Moods & Daily Routines",
+    "description": "Essential daily emotions and standard life activities.",
+    "tagCategories": [
+      {
+        "cName": "Emotions",
+        "cDescription": "Track your core feelings throughout the day.",
+        "tags": [
+          "Happy",
+          "Sad",
+          "Calm",
+          "Anxious",
+          "Angry",
+          "Tired",
+          "Stressed",
+          "Excited"
+        ],
+        "isDefault": true
+      },
+      {
+        "cName": "Activities",
+        "cDescription": "Common everyday activities and routines.",
+        "tags": [
+          "Work",
+          "Study",
+          "Exercise",
+          "Friends & Family",
+          "Reading",
+          "Gaming",
+          "Outdoors",
+          "Rest"
+        ],
+        "isDefault": true
+      }
+    ]
+  },
+  {
+    "name": "Wellness & Self-Care",
+    "description": "Mindfulness, physical health, and self-care habits.",
+    "tagCategories": [
+      {
+        "cName": "Self-Care",
+        "cDescription": "Healthy physical and mental habits.",
+        "tags": [
+          "Good Sleep",
+          "Healthy Meal",
+          "Hydrated",
+          "Walk",
+          "Meditation",
+          "Journaling"
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,46 @@
+name: pawsitive
+description: "A clean, modern, Material Design 3 mood and habit tracker."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dynamic_color: ^1.7.0
+  flutter_svg: ^2.0.10+1
+  intl: ^0.20.3
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  uuid: ^4.5.1
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  file_picker: ^8.1.7
+  flutter_markdown: ^0.7.7+1
+  local_auth: ^2.3.0
+  image_picker: ^1.1.2
+  flutter_local_notifications: ^17.2.3
+  timezone: ^0.9.4
+  flutter_timezone: ^5.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  sqflite_common_ffi: ^2.3.3
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/emojis/
+    - assets/tags/
+
+  fonts:
+    - family: DMSans
+      fonts:
+        - asset: assets/fonts/DMSans-Variable.ttf
