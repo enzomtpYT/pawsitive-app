@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
 import '../../features/reminders/domain/models/reminder.dart';
+import '../security/biometric_service.dart';
 
 class ReminderService {
   static final ReminderService instance = ReminderService._internal();
@@ -41,7 +42,9 @@ class ReminderService {
       final tzInfo = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(tzInfo.identifier));
     } catch (e) {
-      debugPrint('Error setting local timezone: $e');
+      if (kDebugMode) {
+        debugPrint('Error setting local timezone: $e');
+      }
     }
 
     const AndroidInitializationSettings initializationSettingsAndroid =
@@ -83,8 +86,9 @@ class ReminderService {
             AndroidFlutterLocalNotificationsPlugin>();
 
     if (androidImplementation != null) {
-      final granted =
-          await androidImplementation.requestNotificationsPermission();
+      final granted = await BiometricService.instance.runWithLockSuppressed(
+        () => androidImplementation.requestNotificationsPermission(),
+      );
       return granted ?? false;
     }
     return true;
@@ -128,7 +132,9 @@ class ReminderService {
           .map((item) => Reminder.fromJson(item as Map<String, dynamic>))
           .toList();
     } catch (e) {
-      debugPrint('Error decoding reminders: $e');
+      if (kDebugMode) {
+        debugPrint('Error decoding reminders: $e');
+      }
       return [];
     }
   }
@@ -198,9 +204,16 @@ class ReminderService {
   }
 
   tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
-    final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
+    tz.Location location;
+    try {
+      location = tz.local;
+    } catch (_) {
+      tz.initializeTimeZones();
+      location = tz.local;
+    }
+    final tz.TZDateTime now = tz.TZDateTime.now(location);
     tz.TZDateTime scheduledDate = tz.TZDateTime(
-      tz.local,
+      location,
       now.year,
       now.month,
       now.day,
@@ -242,7 +255,9 @@ class ReminderService {
         payload: payloadOpenToday,
       );
     } catch (e) {
-      debugPrint('Error scheduling reminder: $e');
+      if (kDebugMode) {
+        debugPrint('Error scheduling reminder: $e');
+      }
     }
   }
 
@@ -250,7 +265,9 @@ class ReminderService {
     try {
       await _notificationsPlugin.cancel(notificationId);
     } catch (e) {
-      debugPrint('Error cancelling notification: $e');
+      if (kDebugMode) {
+        debugPrint('Error cancelling notification: $e');
+      }
     }
   }
 
@@ -274,5 +291,33 @@ class ReminderService {
       notificationDetails,
       payload: payloadOpenToday,
     );
+  }
+
+  Future<void> applyRemoteReminders(List<Map<String, dynamic>> remoteReminders) async {
+    if (remoteReminders.isEmpty) return;
+    final current = await getReminders();
+    final Map<String, Reminder> reminderMap = {for (final r in current) r.id: r};
+
+    for (final raw in remoteReminders) {
+      final id = raw['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
+      if (isDeleted) {
+        final removed = reminderMap.remove(id);
+        if (removed != null) {
+          await _cancelNotification(removed.notificationId);
+        }
+      } else {
+        final reminder = Reminder.fromJson(raw);
+        reminderMap[id] = reminder;
+        if (reminder.isEnabled) {
+          await _scheduleNotification(reminder);
+        } else {
+          await _cancelNotification(reminder.notificationId);
+        }
+      }
+    }
+
+    await _persistReminders(reminderMap.values.toList());
   }
 }

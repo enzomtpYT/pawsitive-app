@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/day_entry.dart';
 import '../../domain/models/category_item.dart';
 import '../../../../core/database/local_database.dart';
+import '../../../../core/security/biometric_service.dart';
 
 class BackupService {
   final LocalDatabase _localDB = LocalDatabase.instance;
@@ -37,9 +38,11 @@ class BackupService {
 
   /// Pick a backup JSON file from the filesystem
   Future<File?> pickBackupFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['json'],
+    final result = await BiometricService.instance.runWithLockSuppressed(
+      () => FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      ),
     );
     if (result != null && result.files.single.path != null) {
       return File(result.files.single.path!);

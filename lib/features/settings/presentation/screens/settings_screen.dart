@@ -111,7 +111,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
-  Future<void> _triggerSync() async {
+  Future<void> _triggerSync({bool forceFull = false}) async {
     final url = _urlController.text.trim();
     final token = _tokenController.text.trim();
     if (url.isEmpty) {
@@ -131,11 +131,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     setState(() {
       _isSyncing = true;
-      _syncStatus = 'Syncing...';
+      _syncStatus = forceFull ? 'Full Syncing...' : 'Syncing...';
     });
 
     try {
-      final success = await _syncService.syncNow();
+      final result = await _syncService.syncNow(forceFullSync: forceFull);
+      final success = result.success;
       if (mounted) {
         setState(() {
           _isSyncing = false;
@@ -143,9 +144,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         });
         if (success) {
           widget.onDataChanged();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Sync successful! Entries updated.')),
-          );
+          await _loadSettings();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  forceFull
+                      ? 'Full sync complete! All entries and settings synchronized.'
+                      : 'Sync successful! Entries updated.',
+                ),
+              ),
+            );
+          }
         }
       }
     } catch (e) {
@@ -427,25 +437,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        _syncStatus,
-                        style: TextStyle(
-                          color: _syncStatus.contains('Complete')
-                              ? Colors.green
-                              : theme.colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text(
+                          _syncStatus,
+                          style: TextStyle(
+                            color: _syncStatus.contains('Complete')
+                                ? Colors.green
+                                : theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      FilledButton.icon(
-                        onPressed: _isSyncing ? null : _triggerSync,
-                        icon: _isSyncing
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.sync_rounded),
-                        label: const Text('Sync Now'),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _isSyncing ? null : () => _triggerSync(forceFull: true),
+                            icon: const Icon(Icons.cloud_upload_rounded, size: 18),
+                            label: const Text('Full Sync'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            onPressed: _isSyncing ? null : () => _triggerSync(forceFull: false),
+                            icon: _isSyncing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.sync_rounded),
+                            label: const Text('Sync Now'),
+                          ),
+                        ],
                       ),
                     ],
                   ),

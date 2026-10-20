@@ -3,7 +3,7 @@ import 'package:uuid/uuid.dart';
 enum CategoryType {
   tags('tags', 'Tags (Chips)'),
   counter('counter', 'Numeric Counter (+/-)'),
-  duration('duration', 'Time / Duration (Minutes)');
+  duration('duration', 'Time / Duration (Hours & Minutes)');
 
   final String id;
   final String label;

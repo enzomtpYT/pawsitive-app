@@ -36,4 +36,25 @@ class CustomPaletteService {
     final raw = jsonEncode(updated.map((p) => p.toMap()).toList());
     await prefs.setString(_key, raw);
   }
+
+  Future<void> applyRemotePalettes(List<Map<String, dynamic>> remotePalettes) async {
+    if (remotePalettes.isEmpty) return;
+    final current = await loadCustomPalettes();
+    final Map<String, MoodPalette> paletteMap = {for (final p in current) p.id: p};
+
+    for (final raw in remotePalettes) {
+      final id = raw['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
+      if (isDeleted) {
+        paletteMap.remove(id);
+      } else {
+        paletteMap[id] = MoodPalette.fromMap(raw);
+      }
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final rawList = jsonEncode(paletteMap.values.map((p) => p.toMap()).toList());
+    await prefs.setString(_key, rawList);
+  }
 }

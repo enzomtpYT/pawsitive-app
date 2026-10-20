@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../domain/models/category_item.dart';
 import '../../data/datasources/template_loader_service.dart';
 import '../../data/repositories/tag_repository.dart';
+import '../../../../core/network/sync_service.dart';
 
 class CategoriesManagementScreen extends StatefulWidget {
   final VoidCallback? onModified;
@@ -15,6 +16,7 @@ class CategoriesManagementScreen extends StatefulWidget {
 class _CategoriesManagementScreenState extends State<CategoriesManagementScreen> {
   final TagRepository _tagRepo = TagRepository();
   final TemplateLoaderService _templateService = TemplateLoaderService();
+  final SyncService _syncService = SyncService();
 
   List<CategoryItem> _categories = [];
   Map<String, List<CustomTag>> _categoryTags = {};
@@ -41,6 +43,19 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _moveCategory(int index, int delta) async {
+    final newIndex = index + delta;
+    if (newIndex < 0 || newIndex >= _categories.length) return;
+    setState(() {
+      final item = _categories.removeAt(index);
+      _categories.insert(newIndex, item);
+    });
+    final orderedIds = _categories.map((c) => c.id).toList();
+    await _tagRepo.reorderCategories(orderedIds);
+    widget.onModified?.call();
+    _syncService.syncNow();
   }
 
   void _showCreateCategoryDialog() {
@@ -84,12 +99,12 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                   }).toList(),
                 ),
               ),
-              if (selectedType != CategoryType.tags) ...[
+              if (selectedType == CategoryType.counter) ...[
                 const SizedBox(height: 8),
                 TextField(
                   controller: unitController,
                   decoration: InputDecoration(
-                    labelText: selectedType == CategoryType.counter ? 'Unit (e.g. glasses, cigs)' : 'Unit (e.g. min, hours)',
+                    labelText: 'Unit (e.g. glasses, km, times)',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
@@ -105,7 +120,9 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                   final cat = CategoryItem(
                     name: name,
                     type: selectedType,
-                    unit: unitController.text.trim().isEmpty ? null : unitController.text.trim(),
+                    unit: selectedType == CategoryType.counter && unitController.text.trim().isNotEmpty
+                        ? unitController.text.trim()
+                        : null,
                     sortOrder: _categories.length,
                   );
                   await _tagRepo.saveCategory(cat);
@@ -354,7 +371,8 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
         ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
-            : ListView.builder(
+            : ReorderableListView.builder(
+                buildDefaultDragHandles: false,
                 padding: EdgeInsets.only(
                   left: 16,
                   right: 16,
@@ -362,11 +380,22 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                   bottom: 90 + bottomInset,
                 ),
                 itemCount: _categories.length,
+                onReorderItem: (oldIndex, newIndex) async {
+                  setState(() {
+                    final item = _categories.removeAt(oldIndex);
+                    _categories.insert(newIndex, item);
+                  });
+                  final orderedIds = _categories.map((c) => c.id).toList();
+                  await _tagRepo.reorderCategories(orderedIds);
+                  widget.onModified?.call();
+                  _syncService.syncNow();
+                },
                 itemBuilder: (context, idx) {
                   final category = _categories[idx];
                   final tags = _categoryTags[category.id] ?? [];
 
                   return Card(
+                    key: ValueKey(category.id),
                     margin: const EdgeInsets.only(bottom: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                     child: Padding(
@@ -377,34 +406,82 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    category.name,
-                                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.secondaryContainer,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      category.type.name.toUpperCase(),
-                                      style: TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                        color: theme.colorScheme.onSecondaryContainer,
+                              Expanded(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        category.name,
+                                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.secondaryContainer,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        category.type.name.toUpperCase(),
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                          color: theme.colorScheme.onSecondaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                    if (category.type == CategoryType.counter && category.unit != null && category.unit!.trim().isNotEmpty) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          'Unit: ${category.unit}',
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: theme.colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    tooltip: 'Move Up',
+                                    onPressed: idx > 0 ? () => _moveCategory(idx, -1) : null,
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    tooltip: 'Move Down',
+                                    onPressed: idx < _categories.length - 1 ? () => _moveCategory(idx, 1) : null,
+                                  ),
+                                  ReorderableDragStartListener(
+                                    index: idx,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                                      child: Icon(
+                                        Icons.drag_indicator_rounded,
+                                        size: 20,
+                                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                  ),
                                   if (category.type == CategoryType.tags)
                                     IconButton.filledTonal(
                                       icon: const Icon(Icons.add_rounded, size: 18),

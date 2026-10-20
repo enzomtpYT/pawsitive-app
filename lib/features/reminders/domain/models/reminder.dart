@@ -51,10 +51,10 @@ class Reminder {
   factory Reminder.fromJson(Map<String, dynamic> json) {
     return Reminder(
       id: json['id'] as String,
-      hour: json['hour'] as int,
-      minute: json['minute'] as int,
+      hour: (json['hour'] as num).toInt(),
+      minute: (json['minute'] as num).toInt(),
       message: (json['message'] as String?) ?? defaultMessage,
-      isEnabled: (json['isEnabled'] as bool?) ?? true,
+      isEnabled: (json['isEnabled'] as bool?) ?? (json['is_enabled'] as bool?) ?? true,
     );
   }
 

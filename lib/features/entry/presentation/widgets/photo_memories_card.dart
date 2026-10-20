@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import '../../../../core/network/sync_service.dart';
+import '../../../../core/security/biometric_service.dart';
 
 class PhotoMemoriesCard extends StatelessWidget {
   final List<String> images;
@@ -21,11 +23,13 @@ class PhotoMemoriesCard extends StatelessWidget {
         final remaining = 4 - images.length;
         if (remaining <= 0) return;
 
-        final pickedFiles = await picker.pickMultiImage(
-          limit: remaining,
-          maxWidth: 1920,
-          maxHeight: 1920,
-          imageQuality: 85,
+        final pickedFiles = await BiometricService.instance.runWithLockSuppressed(
+          () => picker.pickMultiImage(
+            limit: remaining,
+            maxWidth: 1920,
+            maxHeight: 1920,
+            imageQuality: 85,
+          ),
         );
         if (pickedFiles.isEmpty) return;
 
@@ -48,11 +52,13 @@ class PhotoMemoriesCard extends StatelessWidget {
           onImagesChanged([...images, ...newPaths]);
         }
       } else {
-        final pickedFile = await picker.pickImage(
-          source: ImageSource.camera,
-          maxWidth: 1920,
-          maxHeight: 1920,
-          imageQuality: 85,
+        final pickedFile = await BiometricService.instance.runWithLockSuppressed(
+          () => picker.pickImage(
+            source: ImageSource.camera,
+            maxWidth: 1920,
+            maxHeight: 1920,
+            imageQuality: 85,
+          ),
         );
         if (pickedFile == null) return;
 
@@ -250,10 +256,10 @@ class PhotoMemoriesCard extends StatelessWidget {
                             child: SizedBox(
                               width: 86,
                               height: 96,
-                              child: Image.file(
-                                File(imgPath),
+                              child: PhotoMemoryImage(
+                                imgPath: imgPath,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
+                                errorWidget: Container(
                                   color: colorScheme.surfaceContainerHighest,
                                   child: const Icon(Icons.broken_image_rounded),
                                 ),
@@ -344,15 +350,14 @@ class _PhotoViewerScreenState extends State<_PhotoViewerScreen> {
         itemCount: widget.images.length,
         onPageChanged: (idx) => setState(() => _currentIndex = idx),
         itemBuilder: (ctx, index) {
-          final file = File(widget.images[index]);
           return Center(
             child: InteractiveViewer(
               minScale: 0.8,
               maxScale: 4.0,
-              child: Image.file(
-                file,
+              child: PhotoMemoryImage(
+                imgPath: widget.images[index],
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(
+                errorWidget: const Icon(
                   Icons.broken_image_rounded,
                   color: Colors.white54,
                   size: 64,
@@ -363,5 +368,96 @@ class _PhotoViewerScreenState extends State<_PhotoViewerScreen> {
         },
       ),
     );
+  }
+}
+
+class PhotoMemoryImage extends StatelessWidget {
+  final String imgPath;
+  final BoxFit fit;
+  final Widget? errorWidget;
+
+  const PhotoMemoryImage({
+    super.key,
+    required this.imgPath,
+    this.fit = BoxFit.cover,
+    this.errorWidget,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (imgPath.startsWith('/api/') || imgPath.startsWith('http://') || imgPath.startsWith('https://')) {
+      return FutureBuilder<Map<String, String?>>(
+        future: _resolvePhotoInfo(),
+        builder: (ctx, snapshot) {
+          final data = snapshot.data;
+          final localPath = data?['local_path'];
+          if (localPath != null && File(localPath).existsSync()) {
+            return Image.file(
+              File(localPath),
+              fit: fit,
+              errorBuilder: (_, __, ___) =>
+                  errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
+            );
+          }
+
+          final url = data?['url'];
+          if (url != null && url.isNotEmpty) {
+            return Image.network(
+              url,
+              fit: fit,
+              errorBuilder: (_, __, ___) =>
+                  errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
+              loadingBuilder: (ctx, child, progress) {
+                if (progress == null) return child;
+                return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+              },
+            );
+          }
+
+          return Container(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: const Center(child: Icon(Icons.photo_outlined)),
+          );
+        },
+      );
+    }
+
+    final file = File(imgPath);
+    if (file.existsSync()) {
+      return Image.file(
+        file,
+        fit: fit,
+        errorBuilder: (_, __, ___) =>
+            errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
+      );
+    }
+
+    return errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded));
+  }
+
+  Future<Map<String, String?>> _resolvePhotoInfo() async {
+    final photoId = imgPath.split('/').last.split('?').first;
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final localCandidate = p.join(appDir.path, 'entry_images', '$photoId.jpg');
+      if (File(localCandidate).existsSync()) {
+        return {'local_path': localCandidate};
+      }
+    } catch (_) {}
+
+    final baseUrl = await SyncService.instance.getBaseUrl();
+    final token = await SyncService.instance.getToken();
+    final rootUrl = baseUrl.endsWith('/api/v1')
+        ? baseUrl.substring(0, baseUrl.length - 7)
+        : baseUrl.endsWith('/api/v1/')
+            ? baseUrl.substring(0, baseUrl.length - 8)
+            : baseUrl;
+    final sep = imgPath.contains('?') ? '&' : '?';
+    final tokenQuery = (token != null && token.isNotEmpty) ? '${sep}access_token=$token' : '';
+    final fullUrl = imgPath.startsWith('http')
+        ? imgPath
+        : '$rootUrl$imgPath$tokenQuery';
+
+    return {'url': fullUrl};
   }
 }

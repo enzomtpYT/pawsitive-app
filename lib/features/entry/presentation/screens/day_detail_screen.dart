@@ -244,6 +244,65 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     );
   }
 
+  void _showCustomDurationDialog(CategoryItem cat, int totalMins) {
+    final hrsController = TextEditingController(text: (totalMins ~/ 60).toString());
+    final minsController = TextEditingController(text: (totalMins % 60).toString());
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Custom Time: ${cat.name}'),
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: hrsController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Hours',
+                  suffixText: 'h',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: minsController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Minutes',
+                  suffixText: 'm',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final h = int.tryParse(hrsController.text.trim()) ?? 0;
+              final m = int.tryParse(minsController.text.trim()) ?? 0;
+              final total = (h.clamp(0, 999) * 60 + m.clamp(0, 59)).toDouble();
+              setState(() {
+                _habitValues[cat.name] = total;
+                _habitValues.remove(cat.id);
+              });
+              Navigator.pop(ctx);
+            },
+            child: const Text('Set'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -361,61 +420,29 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                   ),
                   const SizedBox(height: 8),
 
-                  // Dynamic Tag Categories from database
-                  ..._categories.where((c) => c.type == CategoryType.tags).map((cat) {
-                    final isEmotion = cat.id == 'cat_emotions' || cat.name.toLowerCase() == 'emotions';
-                    final selectedList = isEmotion ? _selectedEmotions : _selectedActivities;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _buildTagSectionCard(
-                        title: cat.name,
-                        tags: selectedList,
-                        onAddTap: () => _openTagPicker(
-                          cat,
-                          selectedList,
-                          (s) => setState(() => selectedList..clear()..addAll(s)),
-                        ),
-                        onDeleteTag: (t) => setState(() => selectedList.remove(t)),
-                      ),
-                    );
-                  }),
-
-                  // Placeholder when no categories exist at all
-                  if (_categories.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Card(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              Icon(Icons.category_outlined, color: theme.colorScheme.onSurfaceVariant, size: 28),
-                              const SizedBox(height: 8),
-                              Text(
-                                'No categories set up yet',
-                                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Go to Settings > Tags & Categories to import minimal templates or create your own custom categories.',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                              ),
-                            ],
+                  // Dynamic Categories from database (rendered in user's custom sort_order)
+                  ..._categories.map((cat) {
+                    if (cat.type == CategoryType.tags) {
+                      final isEmotion = cat.id == 'cat_emotions' || cat.name.toLowerCase() == 'emotions';
+                      final selectedList = isEmotion ? _selectedEmotions : _selectedActivities;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _buildTagSectionCard(
+                          title: cat.name,
+                          tags: selectedList,
+                          onAddTap: () => _openTagPicker(
+                            cat,
+                            selectedList,
+                            (s) => setState(() => selectedList..clear()..addAll(s)),
                           ),
+                          onDeleteTag: (t) => setState(() => selectedList.remove(t)),
                         ),
-                      ),
-                    ),
-
-                  // Custom Habits Trackers (Counters & Durations)
-                  ..._categories.where((c) => c.type != CategoryType.tags).map((cat) {
-                    final currentVal = _habitValues[cat.name] ??
-                        _habitValues[cat.name.toLowerCase()] ??
-                        _habitValues[cat.id] ??
-                        0.0;
-
-                    if (cat.type == CategoryType.counter) {
+                      );
+                    } else if (cat.type == CategoryType.counter) {
+                      final currentVal = _habitValues[cat.name] ??
+                          _habitValues[cat.name.toLowerCase()] ??
+                          _habitValues[cat.id] ??
+                          0.0;
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -481,6 +508,10 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       );
                     } else {
                       // Duration tracker
+                      final currentVal = _habitValues[cat.name] ??
+                          _habitValues[cat.name.toLowerCase()] ??
+                          _habitValues[cat.id] ??
+                          0.0;
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -502,7 +533,14 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    '${currentVal.toInt()} ${cat.unit ?? "min"}',
+                                    () {
+                                      final totalMinutes = currentVal.toInt();
+                                      final hrs = totalMinutes ~/ 60;
+                                      final remMins = totalMinutes % 60;
+                                      return hrs > 0
+                                          ? (remMins > 0 ? '${hrs}h ${remMins}m' : '${hrs}h')
+                                          : '${totalMinutes}m';
+                                    }(),
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
@@ -511,34 +549,73 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                children: [15, 30, 45, 60].map((mins) {
-                                  return ActionChip(
-                                    label: Text('+$mins m', style: const TextStyle(fontSize: 11)),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  ActionChip(
+                                    label: const Text('- 1m', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                                     visualDensity: VisualDensity.compact,
                                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                                    onPressed: currentVal > 0
+                                        ? () => setState(() {
+                                              _habitValues[cat.name] = (currentVal - 1).clamp(0, 99999).toDouble();
+                                              _habitValues.remove(cat.id);
+                                            })
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => _showCustomDurationDialog(cat, currentVal.toInt()),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        decoration: BoxDecoration(
+                                          border: Border.all(color: theme.colorScheme.outlineVariant),
+                                          borderRadius: BorderRadius.circular(10),
+                                          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.edit_outlined, size: 14, color: theme.colorScheme.primary),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              '${currentVal ~/ 60}h ${currentVal.toInt() % 60}m',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold,
+                                                color: theme.colorScheme.onSurface,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ActionChip(
+                                    label: const Text('+ 1m', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                    visualDensity: VisualDensity.compact,
+                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                     onPressed: () => setState(() {
-                                      _habitValues[cat.name] = currentVal + mins;
+                                      _habitValues[cat.name] = (currentVal + 1).toDouble();
                                       _habitValues.remove(cat.id);
                                     }),
-                                  );
-                                }).toList()
-                                  ..add(
+                                  ),
+                                  if (currentVal > 0) ...[
+                                    const SizedBox(width: 6),
                                     ActionChip(
-                                      label: const Text('Reset', style: TextStyle(fontSize: 11)),
+                                      label: Text('Reset', style: TextStyle(fontSize: 11, color: theme.colorScheme.error)),
                                       visualDensity: VisualDensity.compact,
                                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
                                       onPressed: () => setState(() {
                                         _habitValues[cat.name] = 0;
                                         _habitValues.remove(cat.id);
                                       }),
                                     ),
-                                  ),
+                                  ],
+                                ],
                               ),
                             ],
                           ),
@@ -546,6 +623,34 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       );
                     }
                   }),
+
+                  // Placeholder when no categories exist at all
+                  if (_categories.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Card(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            children: [
+                              Icon(Icons.category_outlined, color: theme.colorScheme.onSurfaceVariant, size: 28),
+                              const SizedBox(height: 8),
+                              Text(
+                                'No categories set up yet',
+                                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Go to Settings > Tags & Categories to import minimal templates or create your own custom categories.',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 4),
 
                   // Photos & Memories Card (up to 4 pictures per day)

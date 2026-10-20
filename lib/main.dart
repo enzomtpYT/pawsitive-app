@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/theme/app_theme.dart';
+import 'core/network/sync_service.dart';
 import 'features/entry/domain/models/mood_score.dart';
 import 'features/entry/domain/models/day_entry.dart';
+import 'features/entry/data/datasources/custom_palette_service.dart';
 import 'features/entry/data/repositories/entry_repository.dart';
 import 'features/entry/data/repositories/tag_repository.dart';
 import 'features/entry/presentation/widgets/year_grid_widget.dart';
@@ -30,27 +33,110 @@ class PawsitiveApp extends StatefulWidget {
   State<PawsitiveApp> createState() => _PawsitiveAppState();
 }
 
-class _PawsitiveAppState extends State<PawsitiveApp> {
+class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver {
   MoodPalette _currentPalette = MoodPalette.classic;
   AppThemeMode _themeMode = AppThemeMode.system;
+  final CustomPaletteService _customPaletteService = CustomPaletteService();
+  final BiometricService _biometricService = BiometricService.instance;
+  bool _isLocked = false;
+  bool _shouldLockOnResume = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadInitialPreferences();
+    _checkInitialLock();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (_isLocked) {
+      // Consume back gestures/presses while locked so underlying routes (e.g. DayDetailScreen) cannot be popped or exposed.
+      return true;
+    }
+    return super.didPopRoute();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (!_biometricService.isSuppressingLock) {
+        _shouldLockOnResume = true;
+        _engageLockOnBackground();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (_biometricService.isSuppressingLock) {
+        _shouldLockOnResume = false;
+        return;
+      }
+      if (_shouldLockOnResume) {
+        _shouldLockOnResume = false;
+        _checkLockOnResume();
+      }
+    }
+  }
+
+  Future<void> _checkInitialLock() async {
+    final enabled = await _biometricService.isLockEnabled();
+    if (enabled && mounted) {
+      setState(() => _isLocked = true);
+      _authenticate();
+    }
+  }
+
+  Future<void> _engageLockOnBackground() async {
+    final enabled = await _biometricService.isLockEnabled();
+    if (enabled && mounted && !_biometricService.isSuppressingLock && !_isLocked) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _isLocked = true);
+    }
+  }
+
+  Future<void> _checkLockOnResume() async {
+    final enabled = await _biometricService.isLockEnabled();
+    if (enabled && mounted && !_biometricService.isSuppressingLock) {
+      if (!_isLocked) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        setState(() => _isLocked = true);
+      }
+      _authenticate();
+    }
+  }
+
+  Future<void> _authenticate() async {
+    final success = await _biometricService.authenticate(
+      reason: 'Authenticate to access Pawsitive',
+    );
+    if (mounted && success) {
+      setState(() => _isLocked = false);
+    }
   }
 
   Future<void> _loadInitialPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     final savedMode = prefs.getString('app_theme_mode');
-    if (savedMode != null && mounted) {
-      final matched = AppThemeMode.values.where((m) => m.name == savedMode);
-      if (matched.isNotEmpty) {
-        setState(() {
+    final savedPaletteId = prefs.getString('active_palette_id');
+    final customPalettes = await _customPaletteService.loadCustomPalettes();
+    if (!mounted) return;
+
+    setState(() {
+      if (savedMode != null) {
+        final matched = AppThemeMode.values.where((m) => m.name == savedMode);
+        if (matched.isNotEmpty) {
           _themeMode = matched.first;
-        });
+        }
       }
-    }
+      if (savedPaletteId != null && savedPaletteId.isNotEmpty) {
+        _currentPalette = MoodPalette.getById(savedPaletteId, customPalettes);
+      }
+    });
   }
 
   void _updateThemeMode(AppThemeMode mode) async {
@@ -59,12 +145,18 @@ class _PawsitiveAppState extends State<PawsitiveApp> {
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('app_theme_mode', mode.name);
+    await prefs.setInt('settings_updated_at', DateTime.now().toUtc().millisecondsSinceEpoch);
+    await prefs.setBool('settings_is_synced', false);
   }
 
-  void _updatePalette(MoodPalette palette) {
+  void _updatePalette(MoodPalette palette) async {
     setState(() {
       _currentPalette = palette;
     });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('active_palette_id', palette.id);
+    await prefs.setInt('settings_updated_at', DateTime.now().toUtc().millisecondsSinceEpoch);
+    await prefs.setBool('settings_is_synced', false);
   }
 
   @override
@@ -95,11 +187,30 @@ class _PawsitiveAppState extends State<PawsitiveApp> {
           theme: AppTheme.lightTheme(lightDynamic),
           darkTheme: darkThemeData,
           themeMode: resolvedThemeMode,
+          builder: (context, child) {
+            return Stack(
+              children: [
+                if (child != null)
+                  Visibility(
+                    visible: !_isLocked,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: child,
+                  ),
+                if (_isLocked)
+                  Positioned.fill(
+                    child: AppLockBarrier(onUnlock: _authenticate),
+                  ),
+              ],
+            );
+          },
           home: HomeScreen(
             currentThemeMode: _themeMode,
             onThemeModeChanged: _updateThemeMode,
             currentPalette: _currentPalette,
             onPaletteChanged: _updatePalette,
+            onReloadPreferences: _loadInitialPreferences,
           ),
         );
       },
@@ -112,6 +223,7 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<AppThemeMode> onThemeModeChanged;
   final MoodPalette currentPalette;
   final ValueChanged<MoodPalette> onPaletteChanged;
+  final Future<void> Function() onReloadPreferences;
 
   const HomeScreen({
     super.key,
@@ -119,6 +231,7 @@ class HomeScreen extends StatefulWidget {
     required this.onThemeModeChanged,
     required this.currentPalette,
     required this.onPaletteChanged,
+    required this.onReloadPreferences,
   });
 
   @override
@@ -130,7 +243,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final List<int> _tabHistory = [0];
   final EntryRepository _entryRepo = EntryRepository();
   final TagRepository _tagRepo = TagRepository();
-  final BiometricService _biometricService = BiometricService.instance;
   late final PageController _pageController;
 
   Map<String, DayEntry> _entriesMap = {};
@@ -139,22 +251,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isMonthView = false;
   DateTime _selectedMonth = DateTime.now();
   final ScrollController _gridScrollController = ScrollController();
-  bool _isLocked = false;
-  bool _shouldLockOnResume = false;
+  final SyncService _syncService = SyncService();
+  Timer? _autoSyncTimer;
+  bool _isAutoSyncing = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _pageController = PageController(initialPage: _currentIndex);
-    _checkInitialLock();
     _initReminders();
-    _loadEntries().then((_) => _checkFirstBoot());
+    _loadEntries().then((_) {
+      _checkFirstBoot();
+      _startAutoSyncTimer();
+      _runAutoSync();
+    });
+  }
+
+  void _startAutoSyncTimer() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _runAutoSync();
+    });
+  }
+
+  Future<void> _runAutoSync() async {
+    if (_isAutoSyncing || !mounted) return;
+    _isAutoSyncing = true;
+    try {
+      final syncResult = await _syncService.syncIfChanged();
+      if (syncResult.hasChanges && mounted) {
+        await _loadEntries();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cloud sync complete: Entries updated'),
+            duration: Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      // Background auto-sync is silent and resilient
+    } finally {
+      _isAutoSyncing = false;
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _autoSyncTimer?.cancel();
     _pageController.dispose();
     _gridScrollController.dispose();
     super.dispose();
@@ -162,43 +309,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
-      if (!_biometricService.isAuthenticating) {
-        _shouldLockOnResume = true;
-      }
-    } else if (state == AppLifecycleState.resumed) {
-      if (_biometricService.isAuthenticating) {
-        return;
-      }
-      if (_shouldLockOnResume) {
-        _shouldLockOnResume = false;
-        _checkLockOnResume();
-      }
-    }
-  }
-
-  Future<void> _checkInitialLock() async {
-    final enabled = await _biometricService.isLockEnabled();
-    if (enabled && mounted) {
-      setState(() => _isLocked = true);
-      _authenticate();
-    }
-  }
-
-  Future<void> _checkLockOnResume() async {
-    final enabled = await _biometricService.isLockEnabled();
-    if (enabled && mounted && !_isLocked) {
-      setState(() => _isLocked = true);
-      _authenticate();
-    }
-  }
-
-  Future<void> _authenticate() async {
-    final success = await _biometricService.authenticate(
-      reason: 'Authenticate to access Pawsitive',
-    );
-    if (mounted && success) {
-      setState(() => _isLocked = false);
+    if (state == AppLifecycleState.resumed) {
+      // Check for changes immediately when returning to foreground
+      _runAutoSync();
     }
   }
 
@@ -221,6 +334,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadEntries() async {
+    await widget.onReloadPreferences();
     final list = await _entryRepo.getAllEntries();
     final map = <String, DayEntry>{};
     for (var e in list) {
@@ -350,10 +464,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onDataChanged: _loadEntries,
       ),
     ];
-
-    if (_isLocked) {
-      return AppLockBarrier(onUnlock: _authenticate);
-    }
 
     return PopScope(
       canPop: _tabHistory.length <= 1,

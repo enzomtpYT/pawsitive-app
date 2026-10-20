@@ -58,7 +58,7 @@ class MoodPalette {
       id: map['id'] as String,
       name: map['name'] as String,
       colorValues: rawColors.map((c) => (c as num).toInt()).toList(),
-      isCustom: (map['isCustom'] as bool?) ?? true,
+      isCustom: (map['isCustom'] as bool?) ?? (map['is_custom'] as bool?) ?? true,
     );
   }
 

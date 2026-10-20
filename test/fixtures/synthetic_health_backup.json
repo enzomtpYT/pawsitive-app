@@ -1,0 +1,102 @@
+[
+  {
+    "date": "2026-01-01",
+    "type": "MOOD",
+    "scores": [4, 5],
+    "notes": "New year reflection",
+    "tags": [
+      {
+        "type": "Emotions",
+        "entries": ["Hopeful", "Calm"]
+      },
+      {
+        "type": "Activities",
+        "entries": ["Reading", "Walking"]
+      }
+    ],
+    "habits": {
+      "Water Glasses": 8.0,
+      "Meditation Minutes": 20.0
+    }
+  },
+  {
+    "date": "2026-01-02",
+    "type": "MOOD",
+    "scores": [3, 4],
+    "notes": "Back to work",
+    "tags": [
+      {
+        "type": "Emotions",
+        "entries": ["Focused"]
+      },
+      {
+        "type": "Activities",
+        "entries": ["Coding", "Exercise"]
+      }
+    ],
+    "habits": {
+      "Water Glasses": 7.0,
+      "Meditation Minutes": 10.0
+    }
+  },
+  {
+    "date": "2026-01-03",
+    "type": "MOOD",
+    "scores": [5],
+    "notes": "Great weekend progress",
+    "tags": [
+      {
+        "type": "Emotions",
+        "entries": ["Excited", "Proud"]
+      },
+      {
+        "type": "Activities",
+        "entries": ["Gaming", "Cooking"]
+      }
+    ],
+    "habits": {
+      "Water Glasses": 9.0,
+      "Meditation Minutes": 15.0
+    }
+  },
+  {
+    "date": "2026-01-04",
+    "type": "MOOD",
+    "scores": [4],
+    "notes": "Rest and recharge",
+    "tags": [
+      {
+        "type": "Emotions",
+        "entries": ["Relaxed"]
+      },
+      {
+        "type": "Activities",
+        "entries": ["Walking"]
+      }
+    ],
+    "habits": {
+      "Water Glasses": 6.0,
+      "Meditation Minutes": 25.0
+    }
+  },
+  {
+    "date": "2026-01-05",
+    "type": "MOOD",
+    "scores": [3, 5],
+    "notes": "Monday kickoff",
+    "tags": [
+      {
+        "type": "Emotions",
+        "entries": ["Energized"]
+      },
+      {
+        "type": "Activities",
+        "entries": ["Coding", "Meeting"]
+      }
+    ],
+    "habits": {
+      "Water Glasses": 8.0,
+      "Meditation Minutes": 10.0
+    }
+  }
+]

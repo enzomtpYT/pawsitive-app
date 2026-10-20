@@ -20,8 +20,28 @@ class BiometricService {
   }
 
   bool isAuthenticating = false;
+  int _externalActivityCount = 0;
+
+  /// True while a biometric prompt or an intentional in-app external activity
+  /// (camera, photo picker, file picker, permission dialog) is active.
+  bool get isSuppressingLock => isAuthenticating || _externalActivityCount > 0;
+
+  /// Runs an external activity (such as ImagePicker or FilePicker) while
+  /// suppressing automatic app-lock on lifecycle pause/resume transitions.
+  Future<T> runWithLockSuppressed<T>(Future<T> Function() action) async {
+    _externalActivityCount++;
+    try {
+      return await action();
+    } finally {
+      // Allow trailing AppLifecycleState.resumed callbacks from the native activity
+      // to settle before re-arming background lock detection.
+      await Future.delayed(const Duration(milliseconds: 600));
+      _externalActivityCount--;
+    }
+  }
 
   Future<bool> authenticate({String reason = 'Authenticate to access Pawsitive'}) async {
+    if (isAuthenticating) return false;
     isAuthenticating = true;
     try {
       return await _auth.authenticate(
@@ -37,7 +57,7 @@ class BiometricService {
     } finally {
       // Delay resetting isAuthenticating so any AppLifecycleState.resumed emitted
       // upon biometric dialog dismissal does not trigger a false-positive background lock.
-      await Future.delayed(const Duration(milliseconds: 300));
+      await Future.delayed(const Duration(milliseconds: 400));
       isAuthenticating = false;
     }
   }
@@ -50,5 +70,8 @@ class BiometricService {
   Future<void> setLockEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_lockEnabledKey, enabled);
+    await prefs.setBool('biometric_lock_enabled', enabled);
+    await prefs.setInt('settings_updated_at', DateTime.now().toUtc().millisecondsSinceEpoch);
+    await prefs.setBool('settings_is_synced', false);
   }
 }

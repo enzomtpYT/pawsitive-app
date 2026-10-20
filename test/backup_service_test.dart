@@ -91,25 +91,16 @@ void main() {
     expect(entry.habits['Meditation Minutes'], equals(15.0));
   });
 
-  test('Can import real 1.4 MB user backup file cleanly and fast', () async {
-    final outDir = Directory('../out');
-    File? file;
-    if (outDir.existsSync()) {
-      for (final entity in outDir.listSync()) {
-        if (entity is File && entity.path.endsWith('.json')) {
-          file = entity;
-          break;
-        }
-      }
-    }
-    if (file == null || !file.existsSync()) return;
+  test('Can import synthetic health backup fixture cleanly and fast', () async {
+    final fixtureFile = File('test/fixtures/synthetic_health_backup.json');
+    expect(fixtureFile.existsSync(), isTrue, reason: 'Synthetic test fixture must exist');
 
-    final content = await file.readAsString();
+    final content = await fixtureFile.readAsString();
     final stopwatch = Stopwatch()..start();
     final count = await BackupService().importFromJson(content);
     stopwatch.stop();
 
-    expect(count, greaterThan(900));
+    expect(count, equals(5));
 
     final db = LocalDatabase.instance;
     final categories = await db.getAllCategories();

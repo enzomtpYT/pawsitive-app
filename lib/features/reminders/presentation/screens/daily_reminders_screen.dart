@@ -133,7 +133,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen> {
       appBar: AppBar(
         title: const Text('Daily Reminders'),
         actions: [
-          if (kDebugMode)
+          if (kDebugMode && const bool.fromEnvironment('ENABLE_DEBUG_ACTIONS', defaultValue: false))
             IconButton(
               tooltip: 'Send Test Notification',
               icon: const Icon(Icons.notifications_active_outlined),

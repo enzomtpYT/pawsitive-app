@@ -70,7 +70,7 @@ class DayEntry {
       images: images ?? this.images,
       habits: habits ?? this.habits,
       createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? DateTime.now().toUtc().millisecondsSinceEpoch,
+      updatedAt: updatedAt ?? this.updatedAt,
       isSynced: isSynced ?? this.isSynced,
       isDeleted: isDeleted ?? this.isDeleted,
     );

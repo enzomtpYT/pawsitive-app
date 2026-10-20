@@ -1,11 +1,19 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/entry/domain/models/day_entry.dart';
 import '../../features/entry/domain/models/category_item.dart';
 
 class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._init();
   static Database? _database;
+
+  static Future<void> markTaxonomyDirty() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('taxonomy_is_dirty', true);
+    } catch (_) {}
+  }
 
   LocalDatabase._init();
 
@@ -22,6 +30,9 @@ class LocalDatabase {
     return await openDatabase(
       path,
       version: 1,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -86,20 +97,41 @@ class LocalDatabase {
     final db = await instance.database;
     final maps = await db.query('categories', orderBy: 'sort_order ASC, name ASC');
     return maps
-        .map((m) => CategoryItem.fromMap(m))
+        .map((m) {
+          final cat = CategoryItem.fromMap(m);
+          if (cat.type == CategoryType.duration && cat.unit != null) {
+            return CategoryItem(
+              id: cat.id,
+              name: cat.name,
+              type: cat.type,
+              unit: null,
+              sortOrder: cat.sortOrder,
+            );
+          }
+          return cat;
+        })
         .where((c) => !_uuidRegex.hasMatch(c.name.trim()))
         .toList();
   }
 
   Future<void> upsertCategory(CategoryItem category) async {
     final db = await instance.database;
-    await db.insert('categories', category.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    final sanitized = CategoryItem(
+      id: category.id,
+      name: category.name,
+      type: category.type,
+      unit: category.type == CategoryType.counter ? category.unit : null,
+      sortOrder: category.sortOrder,
+    );
+    await db.insert('categories', sanitized.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await markTaxonomyDirty();
   }
 
   Future<void> deleteCategory(String id) async {
     final db = await instance.database;
     await db.delete('categories', where: 'id = ?', whereArgs: [id]);
     await db.delete('custom_tags', where: 'category_id = ?', whereArgs: [id]);
+    await markTaxonomyDirty();
   }
 
   Future<void> reorderCategories(List<String> orderedIds) async {
@@ -114,6 +146,7 @@ class LocalDatabase {
       );
     }
     await batch.commit(noResult: true);
+    await markTaxonomyDirty();
   }
 
   // --- Custom Tag Operations ---
@@ -164,6 +197,7 @@ class LocalDatabase {
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+    await markTaxonomyDirty();
   }
 
   Future<void> batchAddCustomTags(List<CustomTag> tags) async {
@@ -185,11 +219,13 @@ class LocalDatabase {
       );
     }
     await batch.commit(noResult: true);
+    await markTaxonomyDirty();
   }
 
   Future<void> deleteCustomTag(String tagId) async {
     final db = await instance.database;
     await db.delete('custom_tags', where: 'id = ?', whereArgs: [tagId]);
+    await markTaxonomyDirty();
   }
 
   Future<void> renameCustomTag(String tagId, String newName) async {
@@ -251,6 +287,7 @@ class LocalDatabase {
       }
       await batch.commit(noResult: true);
     });
+    await markTaxonomyDirty();
   }
 
 
@@ -317,6 +354,28 @@ class LocalDatabase {
     return maps.map((e) => DayEntry.fromMap(e)).toList();
   }
 
+  Future<List<DayEntry>> getAllEntriesIncludingDeleted() async {
+    final db = await instance.database;
+    final maps = await db.query(
+      'day_entries',
+      orderBy: 'date DESC',
+    );
+    return maps.map((e) => DayEntry.fromMap(e)).toList();
+  }
+
+  Future<void> resetAllEntriesSyncStatus() async {
+    final db = await instance.database;
+    await db.rawUpdate('UPDATE day_entries SET is_synced = 0');
+  }
+
+  Future<bool> hasUnsyncedChanges() async {
+    final db = await instance.database;
+    final count = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT COUNT(*) FROM day_entries WHERE is_synced = 0'),
+    );
+    return (count ?? 0) > 0;
+  }
+
   Future<List<DayEntry>> getUnsyncedEntries() async {
     final db = await instance.database;
     final maps = await db.query(
@@ -324,6 +383,22 @@ class LocalDatabase {
       where: 'is_synced = 0',
     );
     return maps.map((e) => DayEntry.fromMap(e)).toList();
+  }
+
+  Future<List<DayEntry>> getEntriesWithLocalImages() async {
+    final db = await instance.database;
+    final maps = await db.query(
+      'day_entries',
+      where: 'images != ? AND images != ? AND images != ?',
+      whereArgs: ['', '[]', 'null'],
+    );
+    final entries = maps.map((e) => DayEntry.fromMap(e)).toList();
+    return entries.where((e) {
+      return e.images.any((img) =>
+          !img.startsWith('http://') &&
+          !img.startsWith('https://') &&
+          !img.startsWith('/api/'));
+    }).toList();
   }
 
   Future<void> markEntriesSynced(List<String> ids) async {
@@ -347,17 +422,82 @@ class LocalDatabase {
         );
 
         if (existingMaps.isEmpty) {
-          await txn.insert('day_entries', remote.copyWith(isSynced: true).toMap());
+          await txn.insert(
+            'day_entries',
+            remote.copyWith(isSynced: true, updatedAt: remote.updatedAt).toMap(),
+          );
         } else {
           final existing = DayEntry.fromMap(existingMaps.first);
           if (remote.updatedAt >= existing.updatedAt) {
-            await txn.update(
+            await txn.delete(
               'day_entries',
-              remote.copyWith(isSynced: true).toMap(),
-              where: 'id = ?',
-              whereArgs: [existing.id],
+              where: 'id = ? OR date = ?',
+              whereArgs: [remote.id, remote.date],
+            );
+            await txn.insert(
+              'day_entries',
+              remote.copyWith(isSynced: true, updatedAt: remote.updatedAt).toMap(),
             );
           }
+        }
+      }
+    });
+  }
+
+  Future<void> applyRemoteCategories(List<Map<String, dynamic>> remoteCategories) async {
+    if (remoteCategories.isEmpty) return;
+    final db = await instance.database;
+    await db.transaction((txn) async {
+      for (final raw in remoteCategories) {
+        final id = raw['id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
+        if (isDeleted) {
+          await txn.delete('categories', where: 'id = ?', whereArgs: [id]);
+          await txn.delete('custom_tags', where: 'category_id = ?', whereArgs: [id]);
+        } else {
+          final item = CategoryItem.fromMap(raw);
+          await txn.insert(
+            'categories',
+            item.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> applyRemoteTags(List<Map<String, dynamic>> remoteTags) async {
+    if (remoteTags.isEmpty) return;
+    final db = await instance.database;
+    await db.transaction((txn) async {
+      for (final raw in remoteTags) {
+        final id = raw['id']?.toString() ?? '';
+        final catId = raw['category_id']?.toString() ?? '';
+        final name = (raw['name']?.toString() ?? '').trim();
+        if (id.isEmpty || name.isEmpty || catId.isEmpty) continue;
+
+        final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
+        if (isDeleted) {
+          await txn.delete('custom_tags', where: 'id = ?', whereArgs: [id]);
+        } else {
+          await txn.delete(
+            'custom_tags',
+            where: 'category_id = ? AND lower(trim(name)) = lower(?)',
+            whereArgs: [catId, name],
+          );
+          final createdAt = (raw['created_at'] as num?)?.toInt() ??
+              DateTime.now().toUtc().millisecondsSinceEpoch;
+          await txn.insert(
+            'custom_tags',
+            {
+              'id': id,
+              'category_id': catId,
+              'name': name,
+              'created_at': createdAt,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
         }
       }
     });

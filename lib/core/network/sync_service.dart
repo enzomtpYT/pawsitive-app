@@ -1,16 +1,52 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../features/entry/data/datasources/custom_palette_service.dart';
+import '../../features/entry/domain/models/category_item.dart';
 import '../../features/entry/domain/models/day_entry.dart';
+import '../../features/entry/domain/models/mood_score.dart';
+import '../../features/reminders/domain/models/reminder.dart';
 import '../database/local_database.dart';
+import '../notifications/reminder_service.dart';
+
+class SyncResult {
+  final bool success;
+  final int entriesPushed;
+  final int entriesPulled;
+  final bool otherChanges;
+
+  const SyncResult({
+    required this.success,
+    this.entriesPushed = 0,
+    this.entriesPulled = 0,
+    this.otherChanges = false,
+  });
+
+  bool get hasChanges => entriesPushed > 0 || entriesPulled > 0 || otherChanges;
+}
 
 class SyncService {
+  static final SyncService instance = SyncService();
+
   static const String _defaultBaseUrl = ''; // Configured by user in Settings
   static const String _keyToken = 'auth_jwt_token';
   static const String _keyBaseUrl = 'backend_base_url';
   static const String _keyLastSync = 'last_sync_timestamp';
 
   final LocalDatabase _localDB = LocalDatabase.instance;
+  final CustomPaletteService _paletteService = CustomPaletteService();
+  final ReminderService _reminderService = ReminderService.instance;
+
+  static String _normalizeUrl(String url) {
+    var trimmed = url.trim();
+    while (trimmed.endsWith('/')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    return trimmed;
+  }
 
   Future<String> getBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();
@@ -19,7 +55,12 @@ class SyncService {
 
   Future<void> setBaseUrl(String url) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyBaseUrl, url);
+    final normalized = _normalizeUrl(url);
+    final prev = _normalizeUrl(prefs.getString(_keyBaseUrl) ?? '');
+    await prefs.setString(_keyBaseUrl, normalized);
+    if (prev.isNotEmpty && prev != normalized) {
+      await resetSyncState();
+    }
   }
 
   Future<String?> getToken() async {
@@ -29,86 +70,471 @@ class SyncService {
 
   Future<void> setToken(String token) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyToken, token);
+    final trimmed = token.trim();
+    final prev = (prefs.getString(_keyToken) ?? '').trim();
+    await prefs.setString(_keyToken, trimmed);
+    if (prev.isNotEmpty && prev != trimmed) {
+      await resetSyncState();
+    }
+  }
+
+  Future<int> getLastSync() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_keyLastSync) ?? 0;
+  }
+
+  Future<void> setLastSync(int timestamp) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_keyLastSync, timestamp);
+  }
+
+  Future<void> resetSyncState() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_keyLastSync, 0);
+    await prefs.setBool('settings_is_synced', false);
+    await _localDB.resetAllEntriesSyncStatus();
   }
 
   Future<void> clearAuth() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyToken);
+    await resetSyncState();
   }
 
-  Future<bool> syncNow() async {
+  Future<String?> uploadEntryPhoto(File photoFile, {String? entryId}) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) return null;
+    final baseUrl = _normalizeUrl(await getBaseUrl());
+    if (baseUrl.isEmpty) return null;
+
+    try {
+      final rootUrl = baseUrl.endsWith('/api/v1')
+          ? baseUrl.substring(0, baseUrl.length - 7)
+          : baseUrl.endsWith('/api/v1/')
+              ? baseUrl.substring(0, baseUrl.length - 8)
+              : baseUrl;
+      final uri = Uri.parse('$rootUrl/api/v1/media/photos');
+      final request = http.MultipartRequest('POST', uri);
+      request.headers['Authorization'] = 'Bearer $token';
+      if (entryId != null) {
+        request.fields['entry_id'] = entryId;
+      }
+      request.files.add(await http.MultipartFile.fromPath('file', photoFile.path));
+      final streamedResponse = await request.send().timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamedResponse);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return data['download_url'] as String?;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<SyncResult> syncNow({http.Client? client, bool forceFullSync = false}) async {
     final token = await getToken();
     if (token == null || token.isEmpty) {
       // Offline / not authenticated yet
-      return false;
+      return const SyncResult(success: false);
     }
 
-    final baseUrl = await getBaseUrl();
-    if (baseUrl.trim().isEmpty) {
-      return false;
+    final baseUrl = _normalizeUrl(await getBaseUrl());
+    if (baseUrl.isEmpty) {
+      return const SyncResult(success: false);
     }
+
+    if (forceFullSync) {
+      await resetSyncState();
+    }
+
+    final httpClient = client ?? http.Client();
+    final shouldCloseClient = client == null;
 
     final prefs = await SharedPreferences.getInstance();
     final lastSync = prefs.getInt(_keyLastSync) ?? 0;
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
 
     try {
-      // 1. PUSH unsynced records
-      final unsynced = await _localDB.getUnsyncedEntries();
-      if (unsynced.isNotEmpty) {
-        final pushResponse = await http
-            .post(
-              Uri.parse('$baseUrl/api/v1/sync/entries/push'),
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer $token',
-              },
-              body: jsonEncode({
-                'entries': unsynced.map((e) => e.toJson()).toList(),
-              }),
-            )
-            .timeout(const Duration(seconds: 15));
+      // 0. Auto-upload any entries with local image paths to server media storage
+      final entriesWithLocalImages = await _localDB.getEntriesWithLocalImages();
+      bool localPhotosUploaded = false;
+      if (entriesWithLocalImages.isNotEmpty) {
+        try {
+          final appDir = await getApplicationDocumentsDirectory();
+          final imgDir = Directory(p.join(appDir.path, 'entry_images'));
+          if (!await imgDir.exists()) {
+            await imgDir.create(recursive: true);
+          }
 
-        if (pushResponse.statusCode == 200) {
-          final resData = jsonDecode(pushResponse.body);
-          final syncedIds = (resData['synced_ids'] as List<dynamic>?)
-                  ?.map((e) => e.toString())
-                  .toList() ??
-              [];
-          await _localDB.markEntriesSynced(syncedIds);
-        }
+          for (final entry in entriesWithLocalImages) {
+            final updatedImages = <String>[];
+            bool entryChanged = false;
+
+            for (final img in entry.images) {
+              if (!img.startsWith('http://') &&
+                  !img.startsWith('https://') &&
+                  !img.startsWith('/api/')) {
+                final file = File(img);
+                if (await file.exists()) {
+                  final downloadUrl = await uploadEntryPhoto(file, entryId: entry.id);
+                  if (downloadUrl != null && downloadUrl.isNotEmpty) {
+                    final photoId = downloadUrl.split('/').last.split('?').first;
+                    final cachedTarget = p.join(imgDir.path, '$photoId.jpg');
+                    if (file.path != cachedTarget && !File(cachedTarget).existsSync()) {
+                      try {
+                        await file.copy(cachedTarget);
+                      } catch (_) {}
+                    }
+                    updatedImages.add(downloadUrl);
+                    entryChanged = true;
+                    localPhotosUploaded = true;
+                  } else {
+                    updatedImages.add(img);
+                  }
+                } else {
+                  updatedImages.add(img);
+                }
+              } else {
+                updatedImages.add(img);
+              }
+            }
+
+            if (entryChanged) {
+              final updatedEntry = entry.copyWith(
+                images: updatedImages,
+                isSynced: false,
+                updatedAt: DateTime.now().toUtc().millisecondsSinceEpoch,
+              );
+              await _localDB.upsertEntry(updatedEntry);
+            }
+          }
+        } catch (_) {}
       }
 
-      // 2. PULL remote updates since last sync
-      final pullResponse = await http
+      // 1. PUSH local state (entries, categories, custom tags, palettes, reminders, settings)
+      final unsynced = forceFullSync
+          ? await _localDB.getAllEntriesIncludingDeleted()
+          : await _localDB.getUnsyncedEntries();
+      final isTaxonomyDirty = prefs.getBool('taxonomy_is_dirty') ?? false;
+      final shouldPushTaxonomy = lastSync == 0 || forceFullSync || isTaxonomyDirty;
+
+      final categories = shouldPushTaxonomy ? await _localDB.getAllCategories() : <CategoryItem>[];
+      final customTags = shouldPushTaxonomy ? await _localDB.getAllCustomTags() : <CustomTag>[];
+      final customPalettes = shouldPushTaxonomy ? await _paletteService.loadCustomPalettes() : <MoodPalette>[];
+      final reminders = shouldPushTaxonomy ? await _reminderService.getReminders() : <Reminder>[];
+
+      final settingsIsSynced = prefs.getBool('settings_is_synced') ?? true;
+      final settingsUpdatedAt = prefs.getInt('settings_updated_at') ?? 0;
+      final rawThemeMode = prefs.getString('app_theme_mode') ?? 'system';
+      final isAmoled = rawThemeMode == 'amoled';
+      final normalizedThemeMode = isAmoled ? 'dark' : rawThemeMode;
+      final biometricEnabled = prefs.getBool('pref_biometric_lock_enabled') ??
+          prefs.getBool('biometric_lock_enabled') ??
+          false;
+
+      Map<String, dynamic>? settingsPayload;
+      if ((!settingsIsSynced && settingsUpdatedAt > 0) || forceFullSync || lastSync == 0) {
+        settingsPayload = {
+          'theme_mode': normalizedThemeMode,
+          'is_amoled': isAmoled,
+          'active_palette_id': prefs.getString('active_palette_id') ?? 'classic',
+          'biometric_lock_enabled': biometricEnabled,
+          'extra_prefs': <String, dynamic>{},
+          'updated_at': settingsUpdatedAt > 0 ? settingsUpdatedAt : 1,
+        };
+      }
+
+      final taxonomyTimestamp = lastSync == 0 ? 1 : now;
+
+      final pushPayload = <String, dynamic>{
+        'entries': unsynced.map((e) => e.toJson()).toList(),
+        'categories': categories
+            .map((c) => {
+                  'id': c.id,
+                  'name': c.name,
+                  'type': c.type.id,
+                  'unit': c.unit,
+                  'sort_order': c.sortOrder,
+                  'updated_at': taxonomyTimestamp,
+                  'is_deleted': false,
+                })
+            .toList(),
+        'custom_tags': customTags
+            .map((t) => {
+                  'id': t.id,
+                  'category_id': t.categoryId,
+                  'name': t.name,
+                  'created_at': t.createdAt,
+                  'updated_at': t.createdAt,
+                  'is_deleted': false,
+                })
+            .toList(),
+        'custom_palettes': customPalettes
+            .map((p) => {
+                  'id': p.id,
+                  'name': p.name,
+                  'colors': p.colorValues,
+                  'is_custom': p.isCustom,
+                  'updated_at': taxonomyTimestamp,
+                  'is_deleted': false,
+                })
+            .toList(),
+        'reminders': reminders
+            .map((r) => {
+                  'id': r.id,
+                  'hour': r.hour,
+                  'minute': r.minute,
+                  'message': r.effectiveMessage,
+                  'is_enabled': r.isEnabled,
+                  'updated_at': taxonomyTimestamp,
+                  'is_deleted': false,
+                })
+            .toList(),
+        if (settingsPayload != null) 'settings': settingsPayload,
+      };
+
+      final pushResponse = await httpClient
+          .post(
+            Uri.parse('$baseUrl/api/v1/sync/push'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(pushPayload),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      int pushedEntriesCount = 0;
+      if (pushResponse.statusCode != 200) {
+        return const SyncResult(success: false);
+      }
+
+      final resData = jsonDecode(pushResponse.body);
+      final syncedEntryIds = (resData['synced_entry_ids'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [];
+      pushedEntriesCount = syncedEntryIds.length;
+      if (syncedEntryIds.isNotEmpty) {
+        await _localDB.markEntriesSynced(syncedEntryIds);
+      }
+      if (settingsPayload != null) {
+        await prefs.setBool('settings_is_synced', true);
+      }
+      if (shouldPushTaxonomy) {
+        await prefs.setBool('taxonomy_is_dirty', false);
+      }
+
+      // 2. PULL remote updates since last sync cursor
+      final pullResponse = await httpClient
           .get(
-            Uri.parse('$baseUrl/api/v1/sync/entries/pull?since=$lastSync'),
+            Uri.parse('$baseUrl/api/v1/sync/pull?since=$lastSync'),
             headers: {
               'Authorization': 'Bearer $token',
             },
           )
           .timeout(const Duration(seconds: 15));
 
-      if (pullResponse.statusCode == 200) {
-        final pullData = jsonDecode(pullResponse.body);
-        final rawEntries = (pullData['entries'] as List<dynamic>?) ?? [];
+      if (pullResponse.statusCode != 200) {
+        return SyncResult(success: false, entriesPushed: pushedEntriesCount);
+      }
+
+      final pullData = jsonDecode(pullResponse.body);
+
+      // Day Entries
+      final rawEntries = (pullData['entries'] as List<dynamic>?) ?? [];
+      if (rawEntries.isNotEmpty) {
         final remoteEntries = rawEntries
             .map((e) => DayEntry.fromJson(e as Map<String, dynamic>))
             .toList();
-
-        if (remoteEntries.isNotEmpty) {
-          await _localDB.applyRemoteEntries(remoteEntries);
-        }
-
-        final serverTimestamp = (pullData['server_timestamp'] as num?)?.toInt() ??
-            DateTime.now().toUtc().millisecondsSinceEpoch;
-        await prefs.setInt(_keyLastSync, serverTimestamp);
+        await _localDB.applyRemoteEntries(remoteEntries);
       }
 
-      return true;
+      // Self-healing check: if the server has fewer active entries than our local DB
+      // (e.g. user switched to a fresh server or database was reset while local entries
+      // were already marked is_synced = 1), push the full local entry history now.
+      final totalServerEntries = (pullData['total_server_entries'] as num?)?.toInt();
+      if (!forceFullSync && totalServerEntries != null) {
+        final allLocalActive = await _localDB.getAllEntries();
+        if (allLocalActive.length > totalServerEntries) {
+          final allIncludingDeleted = await _localDB.getAllEntriesIncludingDeleted();
+          final healResponse = await httpClient
+              .post(
+                Uri.parse('$baseUrl/api/v1/sync/push'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $token',
+                },
+                body: jsonEncode({
+                  'entries': allIncludingDeleted.map((e) => e.toJson()).toList(),
+                }),
+              )
+              .timeout(const Duration(seconds: 20));
+          if (healResponse.statusCode == 200) {
+            final healData = jsonDecode(healResponse.body);
+            final healedIds = (healData['synced_entry_ids'] as List<dynamic>?)
+                    ?.map((e) => e.toString())
+                    .toList() ??
+                [];
+            if (healedIds.isNotEmpty) {
+              await _localDB.markEntriesSynced(healedIds);
+            }
+          }
+        }
+      }
+
+      // Categories
+      final rawCategories = (pullData['categories'] as List<dynamic>?)
+              ?.map((e) => e as Map<String, dynamic>)
+              .toList() ??
+          [];
+      if (rawCategories.isNotEmpty) {
+        await _localDB.applyRemoteCategories(rawCategories);
+      }
+
+      // Custom Tags
+      final rawTags = (pullData['custom_tags'] as List<dynamic>?)
+              ?.map((e) => e as Map<String, dynamic>)
+              .toList() ??
+          [];
+      if (rawTags.isNotEmpty) {
+        await _localDB.applyRemoteTags(rawTags);
+      }
+
+      // Custom Palettes
+      final rawPalettes = (pullData['custom_palettes'] as List<dynamic>?)
+              ?.map((e) => e as Map<String, dynamic>)
+              .toList() ??
+          [];
+      if (rawPalettes.isNotEmpty) {
+        await _paletteService.applyRemotePalettes(rawPalettes);
+      }
+
+      // Reminders
+      final rawReminders = (pullData['reminders'] as List<dynamic>?)
+              ?.map((e) => e as Map<String, dynamic>)
+              .toList() ??
+          [];
+      if (rawReminders.isNotEmpty) {
+        await _reminderService.applyRemoteReminders(rawReminders);
+      }
+
+      // User Settings (LWW comparison)
+      final rawSettings = pullData['settings'] as Map<String, dynamic>?;
+      if (rawSettings != null) {
+        final remoteUpdatedAt = (rawSettings['updated_at'] as num?)?.toInt() ?? 0;
+        final localUpdatedAt = prefs.getInt('settings_updated_at') ?? 0;
+        if (remoteUpdatedAt >= localUpdatedAt) {
+          final remoteAmoled = rawSettings['is_amoled'] == true;
+          if (remoteAmoled) {
+            await prefs.setString('app_theme_mode', 'amoled');
+          } else if (rawSettings['theme_mode'] is String) {
+            await prefs.setString('app_theme_mode', rawSettings['theme_mode'] as String);
+          }
+          if (rawSettings['biometric_lock_enabled'] is bool) {
+            final lockVal = rawSettings['biometric_lock_enabled'] as bool;
+            await prefs.setBool('biometric_lock_enabled', lockVal);
+            await prefs.setBool('pref_biometric_lock_enabled', lockVal);
+          }
+          if (rawSettings['active_palette_id'] is String) {
+            await prefs.setString(
+              'active_palette_id',
+              rawSettings['active_palette_id'] as String,
+            );
+          }
+          await prefs.setInt('settings_updated_at', remoteUpdatedAt);
+          await prefs.setBool('settings_is_synced', true);
+        }
+      }
+
+      final serverTimestamp =
+          (pullData['server_timestamp'] as num?)?.toInt() ?? now;
+      await prefs.setInt(_keyLastSync, serverTimestamp);
+
+      final otherChanges = rawCategories.isNotEmpty ||
+          rawTags.isNotEmpty ||
+          rawPalettes.isNotEmpty ||
+          rawReminders.isNotEmpty ||
+          rawSettings != null ||
+          localPhotosUploaded;
+
+      return SyncResult(
+        success: true,
+        entriesPushed: pushedEntriesCount,
+        entriesPulled: rawEntries.length,
+        otherChanges: otherChanges,
+      );
     } catch (e) {
-      // Network failure or backend offline - safe local-first fallback
-      return false;
+      // Safe local-first fallback if network is offline or backend unreachable
+      return const SyncResult(success: false);
+    } finally {
+      if (shouldCloseClient) {
+        httpClient.close();
+      }
     }
+  }
+
+  Future<bool> hasLocalDirtyRecords() async {
+    final hasUnsyncedEntries = await _localDB.hasUnsyncedChanges();
+    if (hasUnsyncedEntries) return true;
+
+    final entriesWithLocalImages = await _localDB.getEntriesWithLocalImages();
+    if (entriesWithLocalImages.isNotEmpty) return true;
+
+    final prefs = await SharedPreferences.getInstance();
+    final isTaxonomyDirty = prefs.getBool('taxonomy_is_dirty') ?? false;
+    if (isTaxonomyDirty) return true;
+
+    final settingsIsSynced = prefs.getBool('settings_is_synced') ?? true;
+    final settingsUpdatedAt = prefs.getInt('settings_updated_at') ?? 0;
+    if (!settingsIsSynced && settingsUpdatedAt > 0) return true;
+
+    return false;
+  }
+
+  Future<bool> checkServerChanges({http.Client? client}) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) return false;
+
+    final baseUrl = _normalizeUrl(await getBaseUrl());
+    if (baseUrl.isEmpty) return false;
+
+    final lastSync = await getLastSync();
+    final httpClient = client ?? http.Client();
+    final shouldCloseClient = client == null;
+
+    try {
+      final res = await httpClient
+          .get(
+            Uri.parse('$baseUrl/api/v1/sync/status?since=$lastSync'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        return (data['has_changes'] as bool?) ?? false;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      if (shouldCloseClient) {
+        httpClient.close();
+      }
+    }
+  }
+
+  Future<SyncResult> syncIfChanged({http.Client? client}) async {
+    final isDirty = await hasLocalDirtyRecords();
+    if (isDirty) {
+      return await syncNow(client: client);
+    }
+
+    final hasServerChanges = await checkServerChanges(client: client);
+    if (hasServerChanges) {
+      return await syncNow(client: client);
+    }
+
+    return const SyncResult(success: true, entriesPushed: 0, entriesPulled: 0);
   }
 }
