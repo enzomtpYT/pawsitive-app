@@ -4,7 +4,7 @@
   Boots the emulator if needed, then runs the Flutter app on it.
 
 .DESCRIPTION
-  - Ensures the HealthPlatform AVD exists and is booted (calls Launch-Emulator.ps1).
+  - Ensures the Pawsitive AVD exists and is booted (calls Launch-Emulator.ps1).
   - Runs `flutter pub get` + `flutter run` with the App directory as working directory.
   - Edits no app source files (only standard flutter build outputs under build/).
 

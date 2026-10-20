@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Boots the HealthPlatform AVD and waits until Android is ready.
+  Boots the Pawsitive AVD and waits until Android is ready.
 
 .DESCRIPTION
   Starts emulator.exe detached (window stays open), then waits for the

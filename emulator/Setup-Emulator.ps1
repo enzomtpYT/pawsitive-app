@@ -6,7 +6,7 @@
 .DESCRIPTION
   1. Installs the `emulator` + matching system image via sdkmanager
      (matches App compileSdk 36, x86_64 for Hyper-V/WHPX acceleration).
-  2. Creates an AVD named "HealthPlatform" (Pixel 9 profile).
+  2. Creates an AVD named "Pawsitive" (Pixel 9 profile).
   3. Applies sane defaults (RAM, disk, keyboard, GPU).
 
   Edits no app source files. Safe to re-run.

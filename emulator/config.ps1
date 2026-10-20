@@ -13,7 +13,7 @@ $SdkRoot = if ($env:ANDROID_HOME -and (Test-Path $env:ANDROID_HOME)) {
     Join-Path $env:LOCALAPPDATA "Android\Sdk"
 }
 
-$AvdName    = "HealthPlatform"
+$AvdName    = "Pawsitive"
 $ApiLevel   = "36"
 $SysImage   = "system-images;android-36;google_apis_playstore;x86_64"
 $DeviceName = "pixel_9"

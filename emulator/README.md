@@ -12,7 +12,7 @@ The scripts only invoke SDK/`flutter` commands — they edit no app source files
 ## Quick start (run from `App/`)
 
 ```powershell
-# 1. One-time provisioning: installs emulator + API 36 x86_64 image, creates AVD "HealthPlatform"
+# 1. One-time provisioning: installs emulator + API 36 x86_64 image, creates AVD "Pawsitive"
 powershell -ExecutionPolicy Bypass -File .\emulator\Setup-Emulator.ps1
 
 # 2. Boot it (waits until sys.boot_completed=1)
@@ -34,14 +34,14 @@ powershell -ExecutionPolicy Bypass -File .\emulator\Stop-Emulator.ps1
 |---|---|---|
 | Scripts + this README | `App/emulator/` | yes |
 | `emulator` binary + `system-images;android-36;google_apis_playstore;x86_64` | `%LOCALAPPDATA%\Android\Sdk\` | no (SDK dir, machine-local) |
-| AVD `HealthPlatform` (Pixel 9 profile, 4 GB RAM, 6 GB data) | `%USERPROFILE%\.android\avd\` | no (machine-local) |
+| AVD `Pawsitive` (Pixel 9 profile, 4 GB RAM, 6 GB data) | `%USERPROFILE%\.android\avd\` | no (machine-local) |
 
 ## Configuration
 
 See [`config.ps1`](config.ps1). All paths resolve from environment variables —
 no machine-specific paths are stored in this repo:
 
-- AVD name: `HealthPlatform`
+- AVD name: `Pawsitive`
 - Image: `system-images;android-36;google_apis_playstore;x86_64` (matches `compileSdk = 36`)
 - Device profile: `pixel_9`, x86_64 ABI for hardware acceleration
 

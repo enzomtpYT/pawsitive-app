@@ -75,7 +75,7 @@ lib/
 │   ├── network/                    # SyncService & HTTP client
 │   └── theme/                      # AppTheme, Typography, M3 styling
 └── features/
-    ├── auth/                       # Discord OAuth2 flow
+    ├── auth/                       # VoidAuth & PAT authentication
     ├── diary/                      # Chronological diary timeline
     ├── entry/                      # Mood, Calendar, Matrix & Tag domain
     │   ├── data/
@@ -138,7 +138,7 @@ lib/
 
 ## 8. Git Submodule & Repository Etiquette
 
-- `App/` is an independent Git submodule wired to `https://github.com/enzomtpYT/HealthPlatform-App`.
+- `App/` is an independent Git submodule wired to `https://github.com/enzomtpYT/pawsitive-app`.
 - **Commit Rules**:
   - Always commit inside `App/` first with Conventional Commit formatting (`feat:`, `fix:`, `refactor:`, `docs:`, `perf:`).
   - Update the submodule pointer in the root monorepo afterwards.

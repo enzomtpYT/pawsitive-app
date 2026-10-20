@@ -1,10 +1,10 @@
-# Pawsitive 🐾 (HealthPlatform Mobile App)
+# Pawsitive 🐾 (Mobile App)
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.5+-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.5+-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![Material Design 3](https://img.shields.io/badge/Design-Material%20You%20(M3)-4285F4?logo=google&logoColor=white)](https://m3.material.io)
 [![Architecture](https://img.shields.io/badge/Architecture-Local--First%20%2B%20SQLite-003B57?logo=sqlite&logoColor=white)](https://sqlite.org)
-[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%26%20Zero%20Telemetry-2E7D32)](https://github.com/enzomtpYT/HealthPlatform)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%26%20Zero%20Telemetry-2E7D32)](https://github.com/enzomtpYT/pawsitive)
 [![License](https://img.shields.io/badge/License-Proprietary-red)]()
 
 > A clean, privacy-first, Material Design 3 daily habit and mood tracking application built for Android. Features a local-first SQLite architecture, rich visual statistics, flexible tag taxonomies, custom color palettes, and optional self-hosted cloud synchronization.
@@ -58,7 +58,7 @@ graph TD
 
     subgraph Backend ["Self-Hosted Cloud Sync (./Backend)"]
         FastAPI["FastAPI REST Service"]
-        Auth["Discord OAuth2 / Bearer JWT"]
+        Auth["VoidAuth OIDC / Scoped PAT / Bearer JWT"]
         CloudDB[("Cloud Storage")]
     end
 
@@ -197,15 +197,14 @@ Enables dynamic user-defined taxonomy with categorization:
 Cloud synchronization is 100% optional. The client connects to the FastAPI backend located in `../Backend/`.
 
 ### Protocol Endpoints
-- **Push**: `POST /api/v1/sync/entries/push`
+- **Push**: `POST /api/v1/sync/push` (and `/api/v1/sync/entries/push`)
   - Client sends all entries where `is_synced == 0`.
   - Backend applies Last-Write-Wins (LWW) comparison using `updated_at`.
   - On 200 OK, client marks entries as `is_synced = 1`.
-- **Pull**: `GET /api/v1/sync/entries/pull?since={timestamp}`
+- **Pull**: `GET /api/v1/sync/pull?since={timestamp}`
   - Fetches any records updated after the client's last sync checkpoint.
   - Client upserts records locally if `incoming.updated_at >= local.updated_at`.
-- **Auth**: `GET /auth/discord/login`
-  - Discord OAuth2 authentication returning a Bearer JWT.
+- **Auth**: VoidAuth OIDC (`GET /api/v1/auth/oauth/voidauth/authorize`), PAT (`GET /api/v1/auth/me`), and token revocation (`POST /oauth2/revoke`).
 
 ---
 
@@ -248,7 +247,7 @@ Ready-made PowerShell scripts in [`emulator/`](emulator/) provision, boot, and r
 the app on a local Android virtual device:
 
 ```powershell
-# One-time provisioning: installs emulator + system image, creates AVD "HealthPlatform"
+# One-time provisioning: installs emulator + system image, creates AVD "Pawsitive"
 powershell -ExecutionPolicy Bypass -File .\emulator\Setup-Emulator.ps1
 
 # Boot it (waits until sys.boot_completed=1)
@@ -304,4 +303,4 @@ flutter test
 
 ---
 
-*Part of the [HealthPlatform](https://github.com/enzomtpYT/HealthPlatform) open health ecosystem.*
+*Part of the [Pawsitive](https://github.com/enzomtpYT/pawsitive) open health ecosystem.*
