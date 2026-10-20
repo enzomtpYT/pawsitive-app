@@ -202,7 +202,7 @@ class SyncService {
               final updatedEntry = entry.copyWith(
                 images: updatedImages,
                 isSynced: false,
-                updatedAt: DateTime.now().toUtc().millisecondsSinceEpoch,
+                updatedAt: entry.updatedAt,
               );
               await _localDB.upsertEntry(updatedEntry);
             }
