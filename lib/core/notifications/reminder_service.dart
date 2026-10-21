@@ -128,9 +128,23 @@ class ReminderService {
 
     try {
       final List<dynamic> decoded = jsonDecode(rawJson) as List<dynamic>;
-      return decoded
-          .map((item) => Reminder.fromJson(item as Map<String, dynamic>))
-          .toList();
+      bool hadCorrupted = false;
+      final reminders = decoded.map((item) {
+        final r = Reminder.fromJson(item as Map<String, dynamic>);
+        if (r.message.startsWith('pawenc1:')) {
+          hadCorrupted = true;
+          return r.copyWith(message: Reminder.defaultMessage);
+        }
+        return r;
+      }).toList();
+
+      if (hadCorrupted) {
+        await prefs.setString(
+          _prefsKey,
+          jsonEncode(reminders.map((r) => r.toJson()).toList()),
+        );
+      }
+      return reminders;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Error decoding reminders: $e');
@@ -308,6 +322,10 @@ class ReminderService {
           await _cancelNotification(removed.notificationId);
         }
       } else {
+        final rawMsg = raw['message']?.toString() ?? '';
+        if (rawMsg.startsWith('pawenc1:')) {
+          continue; // Refuse to overwrite local reminder with ciphertext envelope
+        }
         final reminder = Reminder.fromJson(raw);
         reminderMap[id] = reminder;
         if (reminder.isEnabled) {

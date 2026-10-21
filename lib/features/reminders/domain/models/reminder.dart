@@ -19,8 +19,13 @@ class Reminder {
   /// Default notification message if user provided string is empty or whitespace.
   static const String defaultMessage = 'How was your day today?';
 
-  String get effectiveMessage =>
-      message.trim().isEmpty ? defaultMessage : message.trim();
+  String get effectiveMessage {
+    final trimmed = message.trim();
+    if (trimmed.isEmpty || trimmed.startsWith('pawenc1:')) {
+      return defaultMessage;
+    }
+    return trimmed;
+  }
 
   Reminder copyWith({
     String? id,
@@ -49,11 +54,15 @@ class Reminder {
   }
 
   factory Reminder.fromJson(Map<String, dynamic> json) {
+    var rawMsg = (json['message'] as String?) ?? defaultMessage;
+    if (rawMsg.startsWith('pawenc1:')) {
+      rawMsg = defaultMessage;
+    }
     return Reminder(
       id: json['id'] as String,
       hour: (json['hour'] as num).toInt(),
       minute: (json['minute'] as num).toInt(),
-      message: (json['message'] as String?) ?? defaultMessage,
+      message: rawMsg,
       isEnabled: (json['isEnabled'] as bool?) ?? (json['is_enabled'] as bool?) ?? true,
     );
   }

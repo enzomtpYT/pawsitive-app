@@ -54,7 +54,7 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
         minute: widget.reminder!.minute,
       );
       _messageController =
-          TextEditingController(text: widget.reminder!.message);
+          TextEditingController(text: widget.reminder!.effectiveMessage);
     } else {
       _selectedTime = const TimeOfDay(hour: 20, minute: 0);
       _messageController =

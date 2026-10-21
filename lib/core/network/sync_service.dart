@@ -599,10 +599,17 @@ class SyncService {
           final r = Map<String, dynamic>.from(rem);
           final rawMsg = r['message'] as String? ?? '';
           if (rawMsg.startsWith(E2eeService.payloadPrefix)) {
-            if (isVaultUnlocked) {
-              try {
-                r['message'] = await E2eeService.instance.decryptString(rawMsg);
-              } catch (_) {}
+            if (!isVaultUnlocked) {
+              continue; // Keep local reminder intact
+            }
+            try {
+              final decrypted = await E2eeService.instance.decryptString(rawMsg);
+              if (decrypted.startsWith(E2eeService.payloadPrefix)) {
+                continue;
+              }
+              r['message'] = decrypted;
+            } catch (_) {
+              continue;
             }
           }
           processedReminders.add(r);
