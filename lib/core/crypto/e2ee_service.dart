@@ -241,6 +241,11 @@ class E2eeService {
       throw Exception('Passphrase must be at least 8 characters');
     }
 
+    final currentStatus = await checkServerRegistry(baseUrl: baseUrl, token: token);
+    if (currentStatus != VaultStatus.off) {
+      throw Exception('An encrypted vault already exists for this account. Please unlock with your passphrase instead of creating a new vault.');
+    }
+
     final dek = await _aesGcm.newSecretKey();
     final dekBytes = await dek.extractBytes();
 
@@ -338,6 +343,7 @@ class E2eeService {
 
   /// Encrypts a string into standard `pawenc1:<base64-iv>:<base64-ciphertext+tag>` format.
   Future<String> encryptString(String plaintext) async {
+    if (plaintext.startsWith(payloadPrefix)) return plaintext; // Never double-encrypt!
     if (_dek == null) throw Exception('Vault is locked');
     final nonce = _aesGcm.newNonce();
     final box = await _aesGcm.encrypt(
@@ -368,7 +374,15 @@ class E2eeService {
       SecretBox(cipherText, nonce: nonce, mac: mac),
       secretKey: _dek!,
     );
-    return utf8.decode(decrypted);
+    final out = utf8.decode(decrypted);
+    if (out.startsWith(payloadPrefix)) {
+      try {
+        return await decryptString(out);
+      } catch (_) {
+        return out;
+      }
+    }
+    return out;
   }
 
   /// Encrypts an arbitrary JSON map into a `pawenc1:` payload envelope.

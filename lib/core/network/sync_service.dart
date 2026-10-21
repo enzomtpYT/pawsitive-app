@@ -532,10 +532,17 @@ class SyncService {
           final c = Map<String, dynamic>.from(cat);
           final rawName = c['name'] as String? ?? '';
           if (rawName.startsWith(E2eeService.payloadPrefix)) {
-            if (isVaultUnlocked) {
-              try {
-                c['name'] = await E2eeService.instance.decryptString(rawName);
-              } catch (_) {}
+            if (!isVaultUnlocked) {
+              continue; // Vault is locked: keep existing local plaintext category
+            }
+            try {
+              final decrypted = await E2eeService.instance.decryptString(rawName);
+              if (decrypted.startsWith(E2eeService.payloadPrefix)) {
+                continue; // Still encrypted (wrong key or double-wrapped), preserve local
+              }
+              c['name'] = decrypted;
+            } catch (_) {
+              continue;
             }
           }
           processedCategories.add(c);
@@ -554,10 +561,17 @@ class SyncService {
           final t = Map<String, dynamic>.from(tag);
           final rawName = t['name'] as String? ?? '';
           if (rawName.startsWith(E2eeService.payloadPrefix)) {
-            if (isVaultUnlocked) {
-              try {
-                t['name'] = await E2eeService.instance.decryptString(rawName);
-              } catch (_) {}
+            if (!isVaultUnlocked) {
+              continue; // Vault is locked: keep existing local plaintext tag
+            }
+            try {
+              final decrypted = await E2eeService.instance.decryptString(rawName);
+              if (decrypted.startsWith(E2eeService.payloadPrefix)) {
+                continue; // Still encrypted (wrong key), preserve local
+              }
+              t['name'] = decrypted;
+            } catch (_) {
+              continue;
             }
           }
           processedTags.add(t);

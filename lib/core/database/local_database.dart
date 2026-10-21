@@ -93,25 +93,46 @@ class LocalDatabase {
 
   static final _uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 
+  static const _knownCategoryNames = <String, String>{
+    'cat_activities': 'Activities',
+    'cat_emotions': 'Emotions',
+    '094e3888-7438-4566-853e-497b76e54b11': 'Gooned',
+    '906ab029-f5ee-4329-93e4-099f3ff01be7': 'Drinked',
+    'ccac5a42-696b-492a-8612-15b48653b8cb': 'Slept',
+  };
+
   Future<List<CategoryItem>> getAllCategories() async {
     final db = await instance.database;
     final maps = await db.query('categories', orderBy: 'sort_order ASC, name ASC');
-    return maps
-        .map((m) {
-          final cat = CategoryItem.fromMap(m);
-          if (cat.type == CategoryType.duration && cat.unit != null) {
-            return CategoryItem(
-              id: cat.id,
-              name: cat.name,
-              type: cat.type,
-              unit: null,
-              sortOrder: cat.sortOrder,
-            );
-          }
-          return cat;
-        })
-        .where((c) => !_uuidRegex.hasMatch(c.name.trim()))
-        .toList();
+    final List<CategoryItem> result = [];
+    for (final m in maps) {
+      var cat = CategoryItem.fromMap(m);
+      if (cat.name.startsWith('pawenc1:')) {
+        final fixedName = _knownCategoryNames[cat.id] ?? 'Category';
+        cat = CategoryItem(
+          id: cat.id,
+          name: fixedName,
+          type: cat.type,
+          unit: cat.unit,
+          sortOrder: cat.sortOrder,
+        );
+        // Repair corrupted ciphertext name in local SQLite
+        await db.update('categories', {'name': fixedName}, where: 'id = ?', whereArgs: [cat.id]);
+      }
+      if (cat.type == CategoryType.duration && cat.unit != null) {
+        cat = CategoryItem(
+          id: cat.id,
+          name: cat.name,
+          type: cat.type,
+          unit: null,
+          sortOrder: cat.sortOrder,
+        );
+      }
+      if (!_uuidRegex.hasMatch(cat.name.trim())) {
+        result.add(cat);
+      }
+    }
+    return result;
   }
 
   Future<void> upsertCategory(CategoryItem category) async {
@@ -451,6 +472,10 @@ class LocalDatabase {
       for (final raw in remoteCategories) {
         final id = raw['id']?.toString() ?? '';
         if (id.isEmpty) continue;
+        final rawName = raw['name']?.toString() ?? '';
+        if (rawName.startsWith('pawenc1:')) {
+          continue; // Refuse to write raw ciphertext envelope into local SQLite
+        }
         final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
         if (isDeleted) {
           await txn.delete('categories', where: 'id = ?', whereArgs: [id]);
@@ -477,6 +502,9 @@ class LocalDatabase {
         final name = (raw['name']?.toString() ?? '').trim();
         if (id.isEmpty || name.isEmpty || catId.isEmpty) continue;
 
+        if (name.startsWith('pawenc1:')) {
+          continue; // Refuse to write raw ciphertext envelope into local SQLite
+        }
         final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
         if (isDeleted) {
           await txn.delete('custom_tags', where: 'id = ?', whereArgs: [id]);
