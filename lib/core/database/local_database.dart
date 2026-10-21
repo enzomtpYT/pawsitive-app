@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/entry/domain/models/day_entry.dart';
 import '../../features/entry/domain/models/category_item.dart';
+import '../crypto/e2ee_service.dart';
 
 class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._init();
@@ -93,31 +94,40 @@ class LocalDatabase {
 
   static final _uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 
-  static const _knownCategoryNames = <String, String>{
-    'cat_activities': 'Activities',
-    'cat_emotions': 'Emotions',
-    '094e3888-7438-4566-853e-497b76e54b11': 'Gooned',
-    '906ab029-f5ee-4329-93e4-099f3ff01be7': 'Drinked',
-    'ccac5a42-696b-492a-8612-15b48653b8cb': 'Slept',
-  };
-
   Future<List<CategoryItem>> getAllCategories() async {
     final db = await instance.database;
     final maps = await db.query('categories', orderBy: 'sort_order ASC, name ASC');
     final List<CategoryItem> result = [];
     for (final m in maps) {
       var cat = CategoryItem.fromMap(m);
-      if (cat.name.startsWith('pawenc1:')) {
-        final fixedName = _knownCategoryNames[cat.id] ?? 'Category';
-        cat = CategoryItem(
-          id: cat.id,
-          name: fixedName,
-          type: cat.type,
-          unit: cat.unit,
-          sortOrder: cat.sortOrder,
-        );
-        // Repair corrupted ciphertext name in local SQLite
-        await db.update('categories', {'name': fixedName}, where: 'id = ?', whereArgs: [cat.id]);
+      if (cat.name.startsWith(E2eeService.payloadPrefix)) {
+        if (E2eeService.instance.isUnlocked) {
+          try {
+            final decrypted = await E2eeService.instance.decryptString(cat.name);
+            if (!decrypted.startsWith(E2eeService.payloadPrefix)) {
+              cat = CategoryItem(
+                id: cat.id,
+                name: decrypted,
+                type: cat.type,
+                unit: cat.unit,
+                sortOrder: cat.sortOrder,
+              );
+              await db.update('categories', {'name': decrypted}, where: 'id = ?', whereArgs: [cat.id]);
+            }
+          } catch (_) {}
+        }
+        if (cat.name.startsWith(E2eeService.payloadPrefix)) {
+          final fallbackName = cat.id == 'cat_activities'
+              ? 'Activities'
+              : (cat.id == 'cat_emotions' ? 'Emotions' : 'Category');
+          cat = CategoryItem(
+            id: cat.id,
+            name: fallbackName,
+            type: cat.type,
+            unit: cat.unit,
+            sortOrder: cat.sortOrder,
+          );
+        }
       }
       if (cat.type == CategoryType.duration && cat.unit != null) {
         cat = CategoryItem(
