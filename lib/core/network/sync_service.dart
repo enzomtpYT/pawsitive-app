@@ -9,6 +9,7 @@ import '../../features/entry/domain/models/category_item.dart';
 import '../../features/entry/domain/models/day_entry.dart';
 import '../../features/entry/domain/models/mood_score.dart';
 import '../../features/reminders/domain/models/reminder.dart';
+import '../crypto/e2ee_service.dart';
 import '../database/local_database.dart';
 import '../notifications/reminder_service.dart';
 
@@ -119,7 +120,15 @@ class SyncService {
       if (entryId != null) {
         request.fields['entry_id'] = entryId;
       }
-      request.files.add(await http.MultipartFile.fromPath('file', photoFile.path));
+
+      if (E2eeService.instance.status != VaultStatus.off && E2eeService.instance.isUnlocked) {
+        final clearBytes = await photoFile.readAsBytes();
+        final encBytes = await E2eeService.instance.encryptPhotoBytes(clearBytes);
+        request.files.add(http.MultipartFile.fromBytes('file', encBytes, filename: 'photo.bin'));
+      } else {
+        request.files.add(await http.MultipartFile.fromPath('file', photoFile.path));
+      }
+
       final streamedResponse = await request.send().timeout(const Duration(seconds: 30));
       final response = await http.Response.fromStream(streamedResponse);
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -154,6 +163,11 @@ class SyncService {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
 
     try {
+      // Refresh vault status from server if configured
+      await E2eeService.instance.checkServerRegistry(baseUrl: baseUrl, token: token);
+      final isVaultActive = E2eeService.instance.status != VaultStatus.off;
+      final isVaultUnlocked = E2eeService.instance.isUnlocked;
+
       // 0. Auto-upload any entries with local image paths to server media storage
       final entriesWithLocalImages = await _localDB.getEntriesWithLocalImages();
       bool localPhotosUploaded = false;
@@ -245,29 +259,85 @@ class SyncService {
 
       final taxonomyTimestamp = lastSync == 0 ? 1 : now;
 
+      List<Map<String, dynamic>> outboundEntries = [];
+      if (isVaultActive) {
+        if (isVaultUnlocked) {
+          for (final e in unsynced) {
+            final payload = await E2eeService.instance.encryptPayload({
+              'score': e.score,
+              'scores': e.scores,
+              'palette_id': e.paletteId,
+              'notes': e.notes,
+              'tags': e.tags,
+              'emotions': e.emotions,
+              'habits': e.habits,
+              'images': e.images,
+            });
+            outboundEntries.add({
+              'id': e.id,
+              'date': e.date,
+              'created_at': e.createdAt,
+              'updated_at': e.updatedAt,
+              'is_deleted': e.isDeleted,
+              'is_encrypted': true,
+              'payload': payload,
+              'score': 1,
+              'scores': jsonEncode([1]),
+              'palette_id': 'classic',
+              'notes': null,
+              'tags': jsonEncode([]),
+              'emotions': jsonEncode([]),
+              'habits': jsonEncode({}),
+              'images': jsonEncode([]),
+            });
+          }
+        } else {
+          // Vault is locked on this device: withhold entry pushes rather than leaking plaintext
+          outboundEntries = [];
+        }
+      } else {
+        outboundEntries = unsynced.map((e) => e.toJson()).toList();
+      }
+
+      final mappedCategories = await Future.wait(categories.map((c) async => {
+            'id': c.id,
+            'name': (isVaultActive && isVaultUnlocked)
+                ? await E2eeService.instance.encryptString(c.name)
+                : c.name,
+            'type': c.type.id == 'tag' ? 'tags' : c.type.id,
+            'unit': c.unit,
+            'sort_order': c.sortOrder,
+            'updated_at': taxonomyTimestamp,
+            'is_deleted': false,
+          }));
+
+      final mappedTags = await Future.wait(customTags.map((t) async => {
+            'id': t.id,
+            'category_id': t.categoryId,
+            'name': (isVaultActive && isVaultUnlocked)
+                ? await E2eeService.instance.encryptString(t.name)
+                : t.name,
+            'created_at': t.createdAt,
+            'updated_at': t.createdAt,
+            'is_deleted': false,
+          }));
+
+      final mappedReminders = await Future.wait(reminders.map((r) async => {
+            'id': r.id,
+            'hour': r.hour,
+            'minute': r.minute,
+            'message': (isVaultActive && isVaultUnlocked)
+                ? await E2eeService.instance.encryptString(r.effectiveMessage)
+                : r.effectiveMessage,
+            'is_enabled': r.isEnabled,
+            'updated_at': taxonomyTimestamp,
+            'is_deleted': false,
+          }));
+
       final pushPayload = <String, dynamic>{
-        'entries': unsynced.map((e) => e.toJson()).toList(),
-        'categories': categories
-            .map((c) => {
-                  'id': c.id,
-                  'name': c.name,
-                  'type': c.type.id,
-                  'unit': c.unit,
-                  'sort_order': c.sortOrder,
-                  'updated_at': taxonomyTimestamp,
-                  'is_deleted': false,
-                })
-            .toList(),
-        'custom_tags': customTags
-            .map((t) => {
-                  'id': t.id,
-                  'category_id': t.categoryId,
-                  'name': t.name,
-                  'created_at': t.createdAt,
-                  'updated_at': t.createdAt,
-                  'is_deleted': false,
-                })
-            .toList(),
+        'entries': outboundEntries,
+        'categories': mappedCategories,
+        'custom_tags': mappedTags,
         'custom_palettes': customPalettes
             .map((p) => {
                   'id': p.id,
@@ -278,17 +348,7 @@ class SyncService {
                   'is_deleted': false,
                 })
             .toList(),
-        'reminders': reminders
-            .map((r) => {
-                  'id': r.id,
-                  'hour': r.hour,
-                  'minute': r.minute,
-                  'message': r.effectiveMessage,
-                  'is_enabled': r.isEnabled,
-                  'updated_at': taxonomyTimestamp,
-                  'is_deleted': false,
-                })
-            .toList(),
+        'reminders': mappedReminders,
         if (settingsPayload != null) 'settings': settingsPayload,
       };
 
@@ -343,20 +403,99 @@ class SyncService {
       // Day Entries
       final rawEntries = (pullData['entries'] as List<dynamic>?) ?? [];
       if (rawEntries.isNotEmpty) {
-        final remoteEntries = rawEntries
-            .map((e) => DayEntry.fromJson(e as Map<String, dynamic>))
-            .toList();
-        await _localDB.applyRemoteEntries(remoteEntries);
+        final List<DayEntry> remoteEntries = [];
+        for (final item in rawEntries) {
+          final map = item as Map<String, dynamic>;
+          final isEncrypted = map['is_encrypted'] == true || map['is_encrypted'] == 1;
+          final payload = map['payload'] as String?;
+          if (isEncrypted && payload != null) {
+            if (!isVaultUnlocked) {
+              // Vault is locked on this device: skip to avoid overwriting local plaintext
+              continue;
+            }
+            try {
+              final dec = await E2eeService.instance.decryptPayload(payload);
+              remoteEntries.add(DayEntry(
+                id: map['id'] as String,
+                userId: map['user_id'] as String?,
+                date: map['date'] as String,
+                score: (dec['score'] as num?)?.toInt() ?? 1,
+                scores: (dec['scores'] as List<dynamic>?)
+                        ?.map((s) => (s as num).toInt())
+                        .toList() ??
+                    [1],
+                paletteId: (dec['palette_id'] as String?) ?? 'classic',
+                notes: dec['notes'] as String?,
+                tags: (dec['tags'] as List<dynamic>?)
+                        ?.map((t) => t.toString())
+                        .toList() ??
+                    [],
+                emotions: (dec['emotions'] as List<dynamic>?)
+                        ?.map((e) => e.toString())
+                        .toList() ??
+                    [],
+                images: (dec['images'] as List<dynamic>?)
+                        ?.map((i) => i.toString())
+                        .toList() ??
+                    [],
+                habits: (dec['habits'] as Map<String, dynamic>?)?.map(
+                        (k, v) => MapEntry(k, (v as num).toDouble())) ??
+                    {},
+                createdAt: (map['created_at'] as num).toInt(),
+                updatedAt: (map['updated_at'] as num).toInt(),
+                isSynced: true,
+                isDeleted: map['is_deleted'] == true || map['is_deleted'] == 1,
+              ));
+            } catch (_) {
+              continue;
+            }
+          } else {
+            remoteEntries.add(DayEntry.fromJson(map));
+          }
+        }
+        if (remoteEntries.isNotEmpty) {
+          await _localDB.applyRemoteEntries(remoteEntries);
+        }
       }
 
       // Self-healing check: if the server has fewer active entries than our local DB
-      // (e.g. user switched to a fresh server or database was reset while local entries
-      // were already marked is_synced = 1), push the full local entry history now.
       final totalServerEntries = (pullData['total_server_entries'] as num?)?.toInt();
       if (!forceFullSync && totalServerEntries != null) {
         final allLocalActive = await _localDB.getAllEntries();
         if (allLocalActive.length > totalServerEntries) {
           final allIncludingDeleted = await _localDB.getAllEntriesIncludingDeleted();
+          final healEntries = (isVaultActive && isVaultUnlocked)
+              ? await Future.wait(allIncludingDeleted.map((e) async {
+                  final payload = await E2eeService.instance.encryptPayload({
+                    'score': e.score,
+                    'scores': e.scores,
+                    'palette_id': e.paletteId,
+                    'notes': e.notes,
+                    'tags': e.tags,
+                    'emotions': e.emotions,
+                    'habits': e.habits,
+                    'images': e.images,
+                  });
+                  return {
+                    'id': e.id,
+                    'date': e.date,
+                    'created_at': e.createdAt,
+                    'updated_at': e.updatedAt,
+                    'is_deleted': e.isDeleted,
+                    'is_encrypted': true,
+                    'payload': payload,
+                    'score': 1,
+                    'scores': jsonEncode([1]),
+                    'palette_id': 'classic',
+                    'notes': null,
+                    'tags': jsonEncode([]),
+                    'emotions': jsonEncode([]),
+                    'habits': jsonEncode({}),
+                    'images': jsonEncode([]),
+                  };
+                }))
+              : allIncludingDeleted.map((e) => e.toJson()).toList();
+
           final healResponse = await httpClient
               .post(
                 Uri.parse('$baseUrl/api/v1/sync/push'),
@@ -365,7 +504,7 @@ class SyncService {
                   'Authorization': 'Bearer $token',
                 },
                 body: jsonEncode({
-                  'entries': allIncludingDeleted.map((e) => e.toJson()).toList(),
+                  'entries': healEntries,
                 }),
               )
               .timeout(const Duration(seconds: 20));
@@ -388,7 +527,20 @@ class SyncService {
               .toList() ??
           [];
       if (rawCategories.isNotEmpty) {
-        await _localDB.applyRemoteCategories(rawCategories);
+        final processedCategories = <Map<String, dynamic>>[];
+        for (final cat in rawCategories) {
+          final c = Map<String, dynamic>.from(cat);
+          final rawName = c['name'] as String? ?? '';
+          if (rawName.startsWith(E2eeService.payloadPrefix)) {
+            if (isVaultUnlocked) {
+              try {
+                c['name'] = await E2eeService.instance.decryptString(rawName);
+              } catch (_) {}
+            }
+          }
+          processedCategories.add(c);
+        }
+        await _localDB.applyRemoteCategories(processedCategories);
       }
 
       // Custom Tags
@@ -397,7 +549,20 @@ class SyncService {
               .toList() ??
           [];
       if (rawTags.isNotEmpty) {
-        await _localDB.applyRemoteTags(rawTags);
+        final processedTags = <Map<String, dynamic>>[];
+        for (final tag in rawTags) {
+          final t = Map<String, dynamic>.from(tag);
+          final rawName = t['name'] as String? ?? '';
+          if (rawName.startsWith(E2eeService.payloadPrefix)) {
+            if (isVaultUnlocked) {
+              try {
+                t['name'] = await E2eeService.instance.decryptString(rawName);
+              } catch (_) {}
+            }
+          }
+          processedTags.add(t);
+        }
+        await _localDB.applyRemoteTags(processedTags);
       }
 
       // Custom Palettes
@@ -415,7 +580,20 @@ class SyncService {
               .toList() ??
           [];
       if (rawReminders.isNotEmpty) {
-        await _reminderService.applyRemoteReminders(rawReminders);
+        final processedReminders = <Map<String, dynamic>>[];
+        for (final rem in rawReminders) {
+          final r = Map<String, dynamic>.from(rem);
+          final rawMsg = r['message'] as String? ?? '';
+          if (rawMsg.startsWith(E2eeService.payloadPrefix)) {
+            if (isVaultUnlocked) {
+              try {
+                r['message'] = await E2eeService.instance.decryptString(rawMsg);
+              } catch (_) {}
+            }
+          }
+          processedReminders.add(r);
+        }
+        await _reminderService.applyRemoteReminders(processedReminders);
       }
 
       // User Settings (LWW comparison)
@@ -471,6 +649,23 @@ class SyncService {
         httpClient.close();
       }
     }
+  }
+
+  Future<void> enableJournalEncryption(String passphrase) async {
+    final token = await getToken();
+    final baseUrl = await getBaseUrl();
+    if (token == null || token.isEmpty || baseUrl.isEmpty) {
+      throw Exception('Server URL and Auth Token must be configured first');
+    }
+    await E2eeService.instance.createVault(
+      baseUrl: baseUrl,
+      token: token,
+      passphrase: passphrase,
+    );
+    await _localDB.resetAllEntriesSyncStatus();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('taxonomy_is_dirty', true);
+    await syncNow(forceFullSync: true);
   }
 
   Future<bool> hasLocalDirtyRecords() async {

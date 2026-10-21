@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import '../../../../core/crypto/e2ee_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../entry/domain/models/mood_score.dart';
 import '../../../entry/data/datasources/backup_service.dart';
@@ -58,6 +61,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final lockEnabled = await _biometricService.isLockEnabled();
     final reminders = await _reminderService.getReminders();
     final activeCount = reminders.where((r) => r.isEnabled).length;
+    await E2eeService.instance.boot();
+    if (url.isNotEmpty && token != null && token.isNotEmpty) {
+      await E2eeService.instance.checkServerRegistry(baseUrl: url, token: token);
+    }
     if (mounted) {
       setState(() {
         _urlController.text = url;
@@ -476,6 +483,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 24),
+
+          // End-to-End Encryption (E2EE) Vault Section
+          Text(
+            'End-to-End Encryption',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildE2eeCard(context, theme),
         ],
       ),
     );
@@ -554,4 +573,442 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+
+  Widget _buildE2eeCard(BuildContext context, ThemeData theme) {
+    return ValueListenableBuilder<VaultStatus>(
+      valueListenable: E2eeService.instance.statusNotifier,
+      builder: (ctx, status, _) {
+        final isUnlocked = status == VaultStatus.unlocked;
+        final isLocked = status == VaultStatus.locked;
+
+        Color statusColor;
+        IconData statusIcon;
+        String statusTitle;
+        String statusDesc;
+
+        if (isUnlocked) {
+          statusColor = Colors.green;
+          statusIcon = Icons.verified_user_rounded;
+          statusTitle = 'Vault Unlocked & Active';
+          statusDesc =
+              'Zero-knowledge encryption (AES-GCM-256). All journal notes, moods, photos, tags, categories, and reminders are stored as encrypted blobs.';
+        } else if (isLocked) {
+          statusColor = Colors.amber;
+          statusIcon = Icons.lock_clock_rounded;
+          statusTitle = 'Vault Locked';
+          statusDesc =
+              'An E2EE vault exists on the server for your account, but is locked on this phone. Sync is paused until unlocked to protect your privacy.';
+        } else {
+          statusColor = theme.colorScheme.onSurfaceVariant;
+          statusIcon = Icons.lock_open_rounded;
+          statusTitle = 'Vault Inactive';
+          statusDesc =
+              'End-to-End Encryption is not enabled. Your database administrator or self-hoster could potentially read journal entries in plaintext.';
+        }
+
+        return Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(statusIcon, color: statusColor, size: 24),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            statusTitle,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isUnlocked
+                                ? 'E2EE AES-256 Active'
+                                : isLocked
+                                    ? 'Requires Passphrase / Kit'
+                                    : 'Plaintext Sync',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: statusColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  statusDesc,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (!isUnlocked && !isLocked) ...[
+                  FilledButton.icon(
+                    icon: const Icon(Icons.shield_rounded),
+                    label: const Text('Enable E2EE Vault'),
+                    onPressed: _showEnableE2eeDialog,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.vpn_key_rounded),
+                    label: const Text('Link Existing Vault'),
+                    onPressed: _showLinkE2eeDialog,
+                  ),
+                ] else if (isLocked) ...[
+                  FilledButton.icon(
+                    icon: const Icon(Icons.key_rounded),
+                    label: const Text('Unlock Vault'),
+                    onPressed: _showUnlockE2eeDialog,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.vpn_key_rounded),
+                    label: const Text('Unlock with Recovery Kit'),
+                    onPressed: _showLinkE2eeDialog,
+                  ),
+                ] else ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: const Text('Export / View Recovery Kit'),
+                    onPressed: _showRecoveryKitDialog,
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    icon: const Icon(Icons.lock_outline_rounded),
+                    label: const Text('Lock Vault on this Device'),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      await E2eeService.instance.lock();
+                      if (mounted) {
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('Vault locked on this device.')),
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showEnableE2eeDialog() {
+    final passController = TextEditingController();
+    final confirmController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Enable E2EE Vault'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Choose a strong passphrase (minimum 8 characters). '
+              'Save this passphrase securely — the server cannot recover your journal without it or your recovery kit.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: passController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Passphrase',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: confirmController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Confirm Passphrase',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final p1 = passController.text.trim();
+              final p2 = confirmController.text.trim();
+              if (p1.length < 8) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Passphrase must be at least 8 characters')),
+                );
+                return;
+              }
+              if (p1 != p2) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Passphrases do not match')),
+                );
+                return;
+              }
+              Navigator.pop(ctx);
+              setState(() {
+                _isSyncing = true;
+                _syncStatus = 'Encrypting & syncing...';
+              });
+              try {
+                await _syncService.enableJournalEncryption(p1);
+                if (mounted) {
+                  setState(() {
+                    _isSyncing = false;
+                    _syncStatus = 'Vault enabled & synced!';
+                  });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('E2EE Vault created and synced!')),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  setState(() {
+                    _isSyncing = false;
+                    _syncStatus = 'Failed: $e';
+                  });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Failed to enable vault: $e')),
+                  );
+                }
+              }
+            },
+            child: const Text('Enable'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showUnlockE2eeDialog() {
+    final passController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Unlock E2EE Vault'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Enter your vault passphrase to unlock your journal on this device:'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: passController,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Passphrase',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final p = passController.text.trim();
+              if (p.isEmpty) return;
+              Navigator.pop(ctx);
+              final url = _urlController.text.trim();
+              final token = _tokenController.text.trim();
+              final ok = await E2eeService.instance.unlockWithPassphrase(
+                baseUrl: url,
+                token: token,
+                passphrase: p,
+              );
+              if (mounted) {
+                if (ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Vault unlocked! Synchronizing...')),
+                  );
+                  _triggerSync(forceFull: true);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Incorrect passphrase or unable to reach server')),
+                  );
+                }
+              }
+            },
+            child: const Text('Unlock'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showLinkE2eeDialog() {
+    final kitController = TextEditingController();
+    final passController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Link Vault with Recovery Kit'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Paste your Recovery Kit JSON downloaded from the Web Dashboard or another device, and enter the vault passphrase:',
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: kitController,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Recovery Kit JSON',
+                  hintText: '{"version": 1, "phrase": { ... }}',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: passController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Passphrase',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final kitJson = kitController.text.trim();
+              final p = passController.text.trim();
+              if (kitJson.isEmpty || p.isEmpty) return;
+              Navigator.pop(ctx);
+              final ok = await E2eeService.instance.unlockWithRecoveryKit(
+                recoveryKitJson: kitJson,
+                passphrase: p,
+              );
+              if (mounted) {
+                if (ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Vault linked and unlocked! Syncing...')),
+                  );
+                  _triggerSync(forceFull: true);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Failed to unlock with provided kit/passphrase')),
+                  );
+                }
+              }
+            },
+            child: const Text('Link & Unlock'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRecoveryKitDialog() async {
+    final url = _urlController.text.trim();
+    final token = _tokenController.text.trim();
+    try {
+      final normalizedBase = url.endsWith('/') ? url.substring(0, url.length - 1) : url;
+      final uri = Uri.parse('$normalizedBase/api/v1/e2ee/slots');
+      final res = await http.get(uri, headers: {'Authorization': 'Bearer $token'});
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final slots = (data['slots'] as List<dynamic>?) ?? [];
+        final phraseSlot = slots.firstWhere((s) => s['slot'] == 'phrase', orElse: () => null);
+        if (phraseSlot != null) {
+          final kit = {
+            'version': 1,
+            'created_at': DateTime.now().millisecondsSinceEpoch,
+            'kdf': 'PBKDF2-SHA-256',
+            'iterations': (phraseSlot['data']['iterations'] as num?)?.toInt() ?? 650000,
+            'phrase': phraseSlot['data'],
+          };
+          final kitStr = const JsonEncoder.withIndent('  ').convert(kit);
+          if (!mounted) return;
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Recovery Kit'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Save this JSON snippet in a password manager or secure notes:'),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: SelectableText(
+                        kitStr,
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton.icon(
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text('Copy JSON'),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: kitStr));
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(content: Text('Recovery kit copied to clipboard')),
+                    );
+                  },
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+      }
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to load recovery kit from server')),
+      );
+    }
+  }
+
 }
