@@ -25,7 +25,7 @@ Under NO circumstances may an AI agent introduce or suggest any of the following
 
 ---
 
-## 3. Local-First & Synchronization Architecture
+## 3. Local-First, Synchronization & E2EE Architecture
 
 Pawsitive employs a **Hybrid Local-First Architecture** with SQLite as the authoritative local source of truth.
 
@@ -41,6 +41,12 @@ Pawsitive employs a **Hybrid Local-First Architecture** with SQLite as the autho
 - **Last-Write-Wins (LWW)**:
   - During pull sync, compare incoming `updated_at` against local `updated_at`.
   - Only overwrite local records when `incoming.updated_at >= local.updated_at`.
+
+### End-to-End Encryption (E2EE) Invariants
+- **Client-Side AES-256-GCM**: Encryption and decryption are handled client-side via `e2ee_service.dart`.
+- **No Double-Encryption Shield**: Before encrypting, verify that data does not already match ciphertext format (`{"ciphertext":...}`). Never wrap ciphertext inside another layer of encryption.
+- **Self-Healing Taxonomy**:
+  - Category display names and reminder alarm titles must be sanitized to strip corrupted JSON envelope strings before rendering or scheduling alarms.
 
 ---
 
@@ -73,9 +79,10 @@ lib/
 │   ├── constants/                  # App constants & limits
 │   ├── database/                   # SQLite database (LocalDatabase)
 │   ├── network/                    # SyncService & HTTP client
+│   ├── security/                   # Biometrics, AppLockBarrier, E2EEService
 │   └── theme/                      # AppTheme, Typography, M3 styling
 └── features/
-    ├── auth/                       # VoidAuth & PAT authentication
+    ├── auth/                       # VoidAuth & PAT (paw_pat_...) authentication
     ├── diary/                      # Chronological diary timeline
     ├── entry/                      # Mood, Calendar, Matrix & Tag domain
     │   ├── data/
@@ -87,7 +94,8 @@ lib/
     │       ├── controllers/        # State controllers & notifiers
     │       ├── screens/            # DayDetailScreen, CategoriesManagementScreen
     │       └── widgets/            # YearGridWidget, MonthCalendarWidget, MoodLoggerSheet
-    ├── settings/                   # App settings, sync config, Palette Builder
+    ├── reminders/                  # Daily customizable reminders & edit modal
+    ├── settings/                   # App settings, sync config, E2EE, Palette Builder
     └── stats/                      # Streaks, MoodTrendChart, WeekdayAnalysisChart
 ```
 
@@ -152,10 +160,11 @@ lib/
 Before finalizing any code change in `App/`, the AI Agent MUST verify:
 
 1. [ ] `flutter analyze` runs with **0 errors, 0 warnings, 0 lints**.
-2. [ ] All models maintain strict null safety.
-3. [ ] All new DB schema changes include explicit migration paths in `local_database.dart` (`onUpgrade`).
-4. [ ] No commercial tracker or proprietary branding has been introduced.
-5. [ ] Build integrity confirmed via `flutter build apk --debug`.
+2. [ ] `flutter test -j 1` passes all 28 tests cleanly.
+3. [ ] All models maintain strict null safety.
+4. [ ] All new DB schema changes include explicit migration paths in `local_database.dart` (`onUpgrade`).
+5. [ ] No commercial tracker or proprietary branding has been introduced.
+6. [ ] Build integrity confirmed via `flutter build apk --debug`.
 
 ---
 

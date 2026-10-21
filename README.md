@@ -7,7 +7,7 @@
 [![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%26%20Zero%20Telemetry-2E7D32)](https://github.com/enzomtpYT/pawsitive)
 [![License](https://img.shields.io/badge/License-Proprietary-red)]()
 
-> A clean, privacy-first, Material Design 3 daily habit and mood tracking application built for Android. Features a local-first SQLite architecture, rich visual statistics, flexible tag taxonomies, custom color palettes, and optional self-hosted cloud synchronization.
+> A clean, privacy-first, Material Design 3 daily habit and mood tracking application built for Android. Features a local-first SQLite architecture, rich visual statistics, flexible tag taxonomies, custom color palettes, Zero-Knowledge End-to-End Encryption (E2EE), and optional self-hosted cloud synchronization.
 
 ---
 
@@ -54,6 +54,7 @@ graph TD
         Repo["Data Repositories (Tags, Entries, Palettes)"]
         LocalDB[("Local SQLite Database (pawsitive.db)")]
         SyncSvc["Sync Client (Push/Pull with LWW Conflict Resolution)"]
+        E2EESvc["E2EE Cryptographic Engine (AES-256-GCM)"]
     end
 
     subgraph Backend ["Self-Hosted Cloud Sync (./Backend)"]
@@ -66,15 +67,17 @@ graph TD
     Ctrl --> Repo
     Repo --> LocalDB
     Repo --> SyncSvc
-    SyncSvc -. Optional Sync .-> FastAPI
+    SyncSvc <-->|"Encrypt / Decrypt Payload"| E2EESvc
+    SyncSvc -.->|"Optional Scoped Sync"| FastAPI
     FastAPI --> Auth
     FastAPI --> CloudDB
 ```
 
 1. **100% Offline-First Single Source of Truth**: All operations (logging mood, creating tags, updating notes, building palettes) write directly to the local SQLite database (`pawsitive.db`). No network connectivity is required.
 2. **Zero Surveillance**: No analytics SDKs or remote tracking. Your personal data stays on your device unless you configure your self-hosted sync backend.
-3. **Material You (Material 3)**: Automatic dynamic color theming extracted from system wallpaper on Android 12+ (`dynamic_color`), with fluid dark and light modes.
-4. **Last-Write-Wins (LWW) Synchronization**: Deterministic conflict resolution using client-generated UUIDv4 keys and millisecond UTC timestamps (`updated_at`).
+3. **Zero-Knowledge End-to-End Encryption**: Optional AES-256-GCM encryption with PBKDF2 passphrase key derivation. Plaintext notes never touch the wire or server.
+4. **Material You (Material 3)**: Automatic dynamic color theming extracted from system wallpaper on Android 12+ (`dynamic_color`), with fluid dark and light modes.
+5. **Last-Write-Wins (LWW) Synchronization**: Deterministic conflict resolution using client-generated UUIDv4 keys and millisecond UTC timestamps (`updated_at`).
 
 ---
 
@@ -113,6 +116,11 @@ graph TD
   - *Sunset Vibes*, *Forest Mist*, *Lavender Dream*, *Ocean Breeze*, *Warm Autumn*, *Slate Minimal*
 - **Custom Palette Builder**: Interactively design your own palettes using an in-app hex/color-grid picker with real-time preview gradients, saved directly to persistent storage.
 
+### 🔐 Zero-Knowledge End-to-End Encryption (E2EE)
+- **Client-Side AES-256-GCM**: Encryption keys never leave the phone in plaintext.
+- **Passphrase-Protected DEK**: The Data Encryption Key is protected with PBKDF2 key derivation and stored as an encrypted slot on the backend.
+- **Multi-Device Sync**: Enrolls desktop/phone devices and decrypts payloads seamlessly without double-encryption.
+
 ---
 
 ## 4. Project Structure & Clean Architecture
@@ -137,7 +145,8 @@ App/
 │   │   │   └── reminder_service.dart # Notification scheduling & deep-link dispatch
 │   │   ├── security/
 │   │   │   ├── app_lock_barrier.dart # Biometric overlay barrier
-│   │   │   └── biometric_service.dart# LocalAuthentication wrapper
+│   │   │   ├── biometric_service.dart# LocalAuthentication wrapper
+│   │   │   └── e2ee_service.dart     # AES-256-GCM & PBKDF2 encryption engine
 │   │   └── theme/
 │   │       └── app_theme.dart       # Material 3 typography & DynamicColor theming
 │   ├── features/
@@ -152,7 +161,7 @@ App/
 │   │   │       ├── screens/         # DayDetailScreen, CategoriesManagementScreen
 │   │   │       └── widgets/         # YearGrid, MonthCalendar, PhotoMemoriesCard
 │   │   ├── reminders/               # Daily customizable reminders & edit modal
-│   │   ├── settings/                # Settings, sync configuration, Palette Builder
+│   │   ├── settings/                # Settings, sync configuration, E2EE, Palette Builder
 │   │   └── stats/                   # Analytical charts (streaks, trends, weekdays)
 │   └── main.dart                    # Application entry point & root state management
 ├── pubspec.yaml                     # Dependencies & asset declarations
@@ -176,7 +185,7 @@ Stores day entries with offline dirty flags for sync:
 | `score` | `INTEGER` | Primary mood rating (`1` to `5`) |
 | `scores` | `TEXT` | JSON list of multiple mood ratings logged within the day |
 | `palette_id` | `TEXT` | Active palette ID when logged |
-| `notes` | `TEXT` | Optional diary/journal notes |
+| `notes` | `TEXT` | Optional diary/journal notes (encrypted if E2EE enabled) |
 | `tags` | `TEXT` | JSON array of activity tags (e.g. `["Sport", "Coding"]`) |
 | `emotions` | `TEXT` | JSON array of emotion tags (e.g. `["Calm", "Motivated"]`) |
 | `habits` | `TEXT` | JSON map of habits |
@@ -204,7 +213,9 @@ Cloud synchronization is 100% optional. The client connects to the FastAPI backe
 - **Pull**: `GET /api/v1/sync/pull?since={timestamp}`
   - Fetches any records updated after the client's last sync checkpoint.
   - Client upserts records locally if `incoming.updated_at >= local.updated_at`.
-- **Auth**: VoidAuth OIDC (`GET /api/v1/auth/oauth/voidauth/authorize`), PAT (`GET /api/v1/auth/me`), and token revocation (`POST /oauth2/revoke`).
+- **E2EE Slots**: `GET /api/v1/e2ee/slots` and `PUT /api/v1/e2ee/slots`
+  - Registers device and passphrase keys without server-side decryption.
+- **Auth**: VoidAuth OIDC (`GET /api/v1/auth/oauth/voidauth/authorize`), PAT (`paw_pat_...`), and token revocation (`POST /oauth2/revoke`).
 
 ---
 
@@ -297,10 +308,6 @@ Run standard Dart and Flutter quality checks before committing:
 # Run static analysis
 flutter analyze
 
-# Run unit tests
-flutter test
+# Run unit and widget test suite (28 passing tests)
+flutter test -j 1
 ```
-
----
-
-*Part of the [Pawsitive](https://github.com/enzomtpYT/pawsitive) open health ecosystem.*
