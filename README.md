@@ -78,7 +78,7 @@ graph TD
 3. **Zero-Knowledge End-to-End Encryption**: Optional AES-256-GCM encryption with PBKDF2 passphrase key derivation. Plaintext notes never touch the wire or server.
 4. **Material You (Material 3)**: Automatic dynamic color theming extracted from system wallpaper on Android 12+ (`dynamic_color`), with fluid dark and light modes.
 5. **Last-Write-Wins (LWW) Synchronization**: Deterministic conflict resolution using client-generated UUIDv4 keys and millisecond UTC timestamps (`updated_at`).
-6. **Protocol Handshake & Version Footer**: The Settings screen displays app and server versioning with live compatibility checking against backend `/health` (`min_client_version`, `protocol_version`), warning users when an update is required.
+6. **Protocol Handshake & Version Footer**: The Settings screen displays app and server versioning (`v1.2.0`) with live compatibility checking against backend `/health` (`min_client_version`, `protocol_version`), warning users when an update is required. Always update the footer in `settings_screen.dart` and `sync_service.dart` whenever bumping `pubspec.yaml`.
 
 ---
 

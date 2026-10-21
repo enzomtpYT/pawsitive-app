@@ -778,6 +778,7 @@ class SyncService {
 
     return const SyncResult(success: true, entriesPushed: 0, entriesPulled: 0);
   }
+
   Future<ServerCompatibilityResult> checkServerCompatibility({http.Client? client}) async {
     final rawBaseUrl = await getBaseUrl();
     if (rawBaseUrl.trim().isEmpty) {
@@ -808,11 +809,11 @@ class SyncService {
       }
 
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      final serverVersion = (data['version'] as String?) ?? '1.0.0';
+      final serverVersion = (data['version'] as String?) ?? '1.2.0';
       final protocolVersion = (data['protocol_version'] as num?)?.toInt() ?? 1;
       final minClientVersion = (data['min_client_version'] as String?) ?? '1.0.0';
 
-      const clientVersion = '1.0.0'; // Pawsitive App build version
+      const clientVersion = '1.2.0'; // Pawsitive App build version
 
       final cParts = clientVersion.split('.').map((p) => int.tryParse(p) ?? 0).toList();
       final sParts = serverVersion.split('.').map((p) => int.tryParse(p) ?? 0).toList();
@@ -851,5 +852,4 @@ class SyncService {
       }
     }
   }
-
 }

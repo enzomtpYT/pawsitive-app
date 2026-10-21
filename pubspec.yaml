@@ -2,7 +2,7 @@ name: pawsitive
 description: "A clean, modern, Material Design 3 mood and habit tracker."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.2.0+4
 
 environment:
   sdk: ^3.5.0
@@ -27,6 +27,7 @@ dependencies:
   timezone: ^0.9.4
   flutter_timezone: ^5.1.1
   cryptography: ^2.9.0
+  flutter_blue_plus: ^2.3.14
 
 dev_dependencies:
   flutter_test:

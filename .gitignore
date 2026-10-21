@@ -62,3 +62,8 @@ android/.kotlin/
 .env.*
 !.env.example
 *.local
+
+# Keystore & Signing
+key.properties
+*.jks
+*.keystore

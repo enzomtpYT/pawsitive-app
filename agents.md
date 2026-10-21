@@ -53,6 +53,7 @@ Pawsitive employs a **Hybrid Local-First Architecture** with SQLite as the autho
   - The bottom of the Settings screen must display the client version and live server compatibility status.
   - Queries backend `/health` on connectivity to check `min_client_version` and `protocol_version`.
   - Warns the user when server mandates an update, preventing protocol drift and data desync.
+  - **Version Sync Invariant**: Whenever bumping the app version in `pubspec.yaml`, you MUST update the displayed version string in `settings_screen.dart` (`_buildVersionFooter`, e.g. `Pawsitive App vX.Y.Z (Build N)`) and the internal `clientVersion` constant in `sync_service.dart` (`checkServerCompatibility`).
 
 ---
 

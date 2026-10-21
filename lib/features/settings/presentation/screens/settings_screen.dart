@@ -11,6 +11,8 @@ import '../../../entry/presentation/screens/categories_management_screen.dart';
 import '../../../entry/presentation/screens/import_progress_screen.dart';
 import '../../../entry/presentation/widgets/onboarding_dialog.dart';
 import '../../../../core/network/sync_service.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import '../../../../core/network/telemetry_service.dart';
 import '../../../../core/security/biometric_service.dart';
 import '../../../../core/notifications/reminder_service.dart';
 import '../../../reminders/presentation/screens/daily_reminders_screen.dart';
@@ -38,6 +40,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final SyncService _syncService = SyncService();
+  final TelemetryService _telemetryService = TelemetryService.instance;
   final BackupService _backupService = BackupService();
   final BiometricService _biometricService = BiometricService.instance;
   final ReminderService _reminderService = ReminderService.instance;
@@ -488,6 +491,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 24),
 
+          // Wearable & Heart Rate Telemetry Section
+          Text(
+            'Wearable & Heart Rate Telemetry',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildTelemetryCard(context, theme),
+          const SizedBox(height: 24),
+
           // End-to-End Encryption (E2EE) Vault Section
           Text(
             'End-to-End Encryption',
@@ -504,7 +519,256 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildTelemetryCard(BuildContext context, ThemeData theme) {
+    return ValueListenableBuilder<TelemetryState>(
+      valueListenable: _telemetryService.stateNotifier,
+      builder: (ctx, state, _) {
+        return Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.favorite_rounded,
+                        color: Colors.redAccent,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            state.latestBpm != null
+                                ? '${state.latestBpm} BPM'
+                                : 'No Live Signal',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            state.batteryPercent != null
+                                ? 'Battery: ${state.batteryPercent}% • ${state.ingestionPaused ? "Paused" : "Active"}'
+                                : state.statusMessage,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      icon: Icon(
+                        state.bleStreaming
+                            ? Icons.bluetooth_connected_rounded
+                            : Icons.bluetooth_searching_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        state.bleStreaming
+                            ? 'Disconnect ${state.deviceName ?? "BLE"}'
+                            : 'Start BLE Monitor (0x180D)',
+                      ),
+                      onPressed: () async {
+                        final url = _urlController.text.trim();
+                        final token = _tokenController.text.trim();
+                        if (url.isNotEmpty) await _syncService.setBaseUrl(url);
+                        if (token.isNotEmpty) await _syncService.setToken(token);
+                        if (!mounted) return;
+                        if (state.bleStreaming) {
+                          await _telemetryService.disconnectBleDevice();
+                        } else {
+                          _showBleDevicePicker(this.context);
+                        }
+                      },
+                    ),
+                    OutlinedButton.icon(
+                      icon: Icon(
+                        state.ingestionPaused
+                            ? Icons.play_arrow_rounded
+                            : Icons.pause_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        state.ingestionPaused ? 'Resume Stream' : 'Pause Stream',
+                      ),
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final url = _urlController.text.trim();
+                        final token = _tokenController.text.trim();
+                        if (url.isNotEmpty) await _syncService.setBaseUrl(url);
+                        if (token.isNotEmpty) await _syncService.setToken(token);
+                        final success = await _telemetryService.setIngestionPaused(
+                          !state.ingestionPaused,
+                        );
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              success
+                                  ? (!state.ingestionPaused ? 'Telemetry Stream Paused' : 'Telemetry Stream Resumed')
+                                  : 'Failed to toggle stream pause (check server connection)',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
+  void _showBleDevicePicker(BuildContext context) {
+    _telemetryService.startScan();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Bluetooth LE Heart Rate Monitors',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  ValueListenableBuilder<TelemetryState>(
+                    valueListenable: _telemetryService.stateNotifier,
+                    builder: (_, state, __) {
+                      return state.isScanning
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : IconButton(
+                              icon: const Icon(Icons.refresh_rounded),
+                              onPressed: () => _telemetryService.startScan(),
+                            );
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Select your standard Heart Rate strap, armband, or sensor (0x180D GATT):',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Theme.of(sheetCtx).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: StreamBuilder<List<ScanResult>>(
+                  stream: _telemetryService.scanResults,
+                  builder: (ctx, snapshot) {
+                    final results = (snapshot.data ?? [])
+                        .where((r) =>
+                            r.device.platformName.isNotEmpty ||
+                            r.advertisementData.advName.isNotEmpty)
+                        .toList();
+
+                    if (results.isEmpty) {
+                      return Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.bluetooth_searching_rounded, size: 40, color: Colors.grey),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Scanning for nearby BLE devices...',
+                              style: TextStyle(color: Theme.of(sheetCtx).colorScheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return ListView.separated(
+                      itemCount: results.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (ctx, index) {
+                        final r = results[index];
+                        final name = r.device.platformName.isNotEmpty
+                            ? r.device.platformName
+                            : r.advertisementData.advName;
+                        final isHr = r.advertisementData.serviceUuids.contains(TelemetryService.heartRateServiceUuid);
+
+                        return ListTile(
+                          leading: Icon(
+                            isHr ? Icons.favorite_rounded : Icons.bluetooth_rounded,
+                            color: isHr ? Colors.redAccent : null,
+                          ),
+                          title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(
+                            'RSSI: ${r.rssi} dBm • ${r.device.remoteId.str}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: FilledButton.tonal(
+                            child: const Text('Connect'),
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              Navigator.pop(sheetCtx);
+                              final ok = await _telemetryService.connectToBleDevice(r.device);
+                              if (!mounted) return;
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'Connected to $name! Streaming live telemetry.'
+                                        : 'Failed to connect to $name.',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ).whenComplete(() => _telemetryService.stopScan());
+  }
 
   Future<void> _checkServerCompat() async {
     if (!mounted) return;
@@ -572,7 +836,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                'Pawsitive App v1.0.0 (Build 1)',
+                'Pawsitive App v1.2.0 (Build 4)',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: theme.colorScheme.onSurface,
@@ -1149,5 +1413,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     }
   }
-
 }
