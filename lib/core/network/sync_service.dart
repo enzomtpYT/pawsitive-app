@@ -13,6 +13,31 @@ import '../crypto/e2ee_service.dart';
 import '../database/local_database.dart';
 import '../notifications/reminder_service.dart';
 
+enum ServerCompatibilityStatus {
+  match,
+  compatible,
+  incompatible,
+  offline,
+}
+
+class ServerCompatibilityResult {
+  final bool reachable;
+  final String? serverVersion;
+  final int? protocolVersion;
+  final String? minClientVersion;
+  final ServerCompatibilityStatus status;
+  final String details;
+
+  const ServerCompatibilityResult({
+    required this.reachable,
+    this.serverVersion,
+    this.protocolVersion,
+    this.minClientVersion,
+    required this.status,
+    required this.details,
+  });
+}
+
 class SyncResult {
   final bool success;
   final int entriesPushed;
@@ -753,4 +778,78 @@ class SyncService {
 
     return const SyncResult(success: true, entriesPushed: 0, entriesPulled: 0);
   }
+  Future<ServerCompatibilityResult> checkServerCompatibility({http.Client? client}) async {
+    final rawBaseUrl = await getBaseUrl();
+    if (rawBaseUrl.trim().isEmpty) {
+      return const ServerCompatibilityResult(
+        reachable: false,
+        status: ServerCompatibilityStatus.offline,
+        details: 'No sync server configured',
+      );
+    }
+
+    final normalized = _normalizeUrl(rawBaseUrl);
+    final rootUrl = normalized.endsWith('/api/v1')
+        ? normalized.substring(0, normalized.length - 7)
+        : normalized;
+    final healthUri = Uri.parse('$rootUrl/health');
+
+    final httpClient = client ?? http.Client();
+    final shouldCloseClient = client == null;
+
+    try {
+      final res = await httpClient.get(healthUri).timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) {
+        return ServerCompatibilityResult(
+          reachable: false,
+          status: ServerCompatibilityStatus.offline,
+          details: 'Server returned HTTP ${res.statusCode}',
+        );
+      }
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final serverVersion = (data['version'] as String?) ?? '1.0.0';
+      final protocolVersion = (data['protocol_version'] as num?)?.toInt() ?? 1;
+      final minClientVersion = (data['min_client_version'] as String?) ?? '1.0.0';
+
+      const clientVersion = '1.0.0'; // Pawsitive App build version
+
+      final cParts = clientVersion.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+      final sParts = serverVersion.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+
+      ServerCompatibilityStatus status = ServerCompatibilityStatus.compatible;
+      String details = 'Compatible with server';
+
+      if (serverVersion == clientVersion) {
+        status = ServerCompatibilityStatus.match;
+        details = 'Exact version match';
+      } else if (cParts.isNotEmpty && sParts.isNotEmpty && cParts[0] != sParts[0]) {
+        status = ServerCompatibilityStatus.incompatible;
+        details = 'Major version mismatch (Client v$clientVersion vs Server v$serverVersion)';
+      } else {
+        status = ServerCompatibilityStatus.compatible;
+        details = 'Minor/patch difference (Client v$clientVersion vs Server v$serverVersion)';
+      }
+
+      return ServerCompatibilityResult(
+        reachable: true,
+        serverVersion: serverVersion,
+        protocolVersion: protocolVersion,
+        minClientVersion: minClientVersion,
+        status: status,
+        details: details,
+      );
+    } catch (e) {
+      return ServerCompatibilityResult(
+        reachable: false,
+        status: ServerCompatibilityStatus.offline,
+        details: e.toString(),
+      );
+    } finally {
+      if (shouldCloseClient) {
+        httpClient.close();
+      }
+    }
+  }
+
 }

@@ -48,6 +48,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _syncStatus = 'Not synced';
   bool _biometricLockEnabled = false;
   int _activeRemindersCount = 0;
+  ServerCompatibilityResult? _serverCompat;
+  bool _isCheckingCompat = false;
 
   @override
   void initState() {
@@ -65,6 +67,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (url.isNotEmpty && token != null && token.isNotEmpty) {
       await E2eeService.instance.checkServerRegistry(baseUrl: url, token: token);
     }
+    _checkServerCompat();
     if (mounted) {
       setState(() {
         _urlController.text = url;
@@ -495,11 +498,147 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 12),
           _buildE2eeCard(context, theme),
+          _buildVersionFooter(context, theme),
         ],
       ),
     );
   }
 
+
+
+  Future<void> _checkServerCompat() async {
+    if (!mounted) return;
+    setState(() => _isCheckingCompat = true);
+    final res = await _syncService.checkServerCompatibility();
+    if (mounted) {
+      setState(() {
+        _serverCompat = res;
+        _isCheckingCompat = false;
+      });
+    }
+  }
+
+  Widget _buildVersionFooter(BuildContext context, ThemeData theme) {
+    Color badgeBg;
+    Color badgeTextColor;
+    Color badgeBorderColor;
+    IconData badgeIcon;
+    String badgeLabel;
+
+    if (_serverCompat == null) {
+      badgeBg = theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
+      badgeTextColor = theme.colorScheme.onSurfaceVariant;
+      badgeBorderColor = theme.colorScheme.outlineVariant;
+      badgeIcon = Icons.hourglass_empty_rounded;
+      badgeLabel = 'Checking Server...';
+    } else if (!_serverCompat!.reachable) {
+      badgeBg = theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
+      badgeTextColor = theme.colorScheme.onSurfaceVariant;
+      badgeBorderColor = theme.colorScheme.outlineVariant;
+      badgeIcon = Icons.cloud_off_rounded;
+      badgeLabel = 'Offline Mode (Local)';
+    } else if (_serverCompat!.status == ServerCompatibilityStatus.match) {
+      badgeBg = Colors.green.withValues(alpha: 0.12);
+      badgeTextColor = Colors.green.shade700;
+      badgeBorderColor = Colors.green.withValues(alpha: 0.3);
+      badgeIcon = Icons.check_circle_rounded;
+      badgeLabel = 'Server v${_serverCompat!.serverVersion} (Matched)';
+    } else if (_serverCompat!.status == ServerCompatibilityStatus.compatible) {
+      badgeBg = Colors.orange.withValues(alpha: 0.12);
+      badgeTextColor = Colors.orange.shade800;
+      badgeBorderColor = Colors.orange.withValues(alpha: 0.3);
+      badgeIcon = Icons.sync_problem_rounded;
+      badgeLabel = 'Server v${_serverCompat!.serverVersion} (Compatible)';
+    } else {
+      badgeBg = Colors.red.withValues(alpha: 0.12);
+      badgeTextColor = Colors.red.shade700;
+      badgeBorderColor = Colors.red.withValues(alpha: 0.3);
+      badgeIcon = Icons.cancel_rounded;
+      badgeLabel = 'Server v${_serverCompat!.serverVersion} (Mismatched)';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Pawsitive App v1.0.0 (Build 1)',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Protocol v1',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: _isCheckingCompat ? null : _checkServerCompat,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: badgeBorderColor),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(badgeIcon, size: 14, color: badgeTextColor),
+                  const SizedBox(width: 6),
+                  Text(
+                    badgeLabel,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: badgeTextColor,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _isCheckingCompat
+                      ? SizedBox(
+                          width: 10,
+                          height: 10,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.5,
+                            valueColor: AlwaysStoppedAnimation<Color>(badgeTextColor),
+                          ),
+                        )
+                      : Icon(Icons.refresh_rounded, size: 12, color: badgeTextColor),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _showExportSuccessDialog(File file) async {
     final length = await file.length();
