@@ -48,6 +48,12 @@ Pawsitive employs a **Hybrid Local-First Architecture** with SQLite as the autho
 - **Self-Healing Taxonomy**:
   - Category display names and reminder alarm titles must be sanitized to strip corrupted JSON envelope strings before rendering or scheduling alarms.
 
+### Versioning & Compatibility Handshake Invariants
+- **Settings Version Footer**:
+  - The bottom of the Settings screen must display the client version and live server compatibility status.
+  - Queries backend `/health` on connectivity to check `min_client_version` and `protocol_version`.
+  - Warns the user when server mandates an update, preventing protocol drift and data desync.
+
 ---
 
 ## 4. Design System & Material 3 (Material You)
