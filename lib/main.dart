@@ -6,6 +6,7 @@ import 'core/theme/app_theme.dart';
 import 'core/network/sync_service.dart';
 import 'features/entry/domain/models/mood_score.dart';
 import 'features/entry/domain/models/day_entry.dart';
+import 'features/entry/domain/models/category_item.dart';
 import 'features/entry/data/datasources/custom_palette_service.dart';
 import 'features/entry/data/repositories/entry_repository.dart';
 import 'features/entry/data/repositories/tag_repository.dart';
@@ -15,6 +16,7 @@ import 'features/entry/presentation/widgets/onboarding_dialog.dart';
 import 'features/entry/presentation/screens/day_detail_screen.dart';
 import 'features/stats/presentation/screens/stats_screen.dart';
 import 'features/diary/presentation/screens/diary_screen.dart';
+import 'features/heart_rate/presentation/screens/heart_rate_screen.dart';
 import 'features/settings/presentation/screens/settings_screen.dart';
 import 'features/entry/presentation/widgets/fade_indexed_stack.dart';
 import 'core/security/biometric_service.dart';
@@ -240,6 +242,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
+  int? _animatingTargetIndex;
   final List<int> _tabHistory = [0];
   final EntryRepository _entryRepo = EntryRepository();
   final TagRepository _tagRepo = TagRepository();
@@ -247,6 +250,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Map<String, DayEntry> _entriesMap = {};
   List<DayEntry> _entriesList = [];
+  List<CategoryItem> _categoriesList = [];
   bool _isLoading = true;
   bool _isMonthView = false;
   DateTime _selectedMonth = DateTime.now();
@@ -336,6 +340,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _loadEntries() async {
     await widget.onReloadPreferences();
     final list = await _entryRepo.getAllEntries();
+    final cats = await _tagRepo.getAllCategories();
     final map = <String, DayEntry>{};
     for (var e in list) {
       map[e.date] = e;
@@ -343,6 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {
         _entriesList = list;
+        _categoriesList = cats;
         _entriesMap = map;
         _isLoading = false;
       });
@@ -447,15 +453,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           label: const Text('Today'),
         ),
       ),
-      StatsScreen(
-        entries: _entriesList,
-        palette: widget.currentPalette,
-      ),
       DiaryScreen(
         entries: _entriesList,
         palette: widget.currentPalette,
         onEntryTap: (date, entry) => _openDayEditor(date, entry),
       ),
+      StatsScreen(
+        entries: _entriesList,
+        categories: _categoriesList,
+        palette: widget.currentPalette,
+        onSelectDate: (dateStr) {
+          final parts = dateStr.split('-').map(int.tryParse).toList();
+          if (parts.length == 3 && parts[0] != null && parts[1] != null && parts[2] != null) {
+            _openDayEditor(
+              DateTime(parts[0]!, parts[1]!, parts[2]!),
+              _entriesMap[dateStr],
+            );
+          }
+        },
+      ),
+      const HeartRateScreen(),
       SettingsScreen(
         currentThemeMode: widget.currentThemeMode,
         onThemeModeChanged: widget.onThemeModeChanged,
@@ -473,11 +490,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           setState(() {
             _tabHistory.removeLast();
             _currentIndex = _tabHistory.last;
-            _pageController.animateToPage(
-              _currentIndex,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeInOut,
-            );
+            _animatingTargetIndex = _currentIndex;
+            _pageController
+                .animateToPage(
+                  _currentIndex,
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeInOut,
+                )
+                .whenComplete(() {
+                  if (mounted && _animatingTargetIndex == _currentIndex) {
+                    _animatingTargetIndex = null;
+                  }
+                });
           });
         }
       },
@@ -491,6 +515,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ? const NeverScrollableScrollPhysics()
                 : const PageScrollPhysics(),
             onPageChanged: (index) {
+              if (_animatingTargetIndex != null) {
+                if (index == _animatingTargetIndex) {
+                  _animatingTargetIndex = null;
+                }
+                return;
+              }
               if (_currentIndex == index) return;
               setState(() {
                 _currentIndex = index;
@@ -501,17 +531,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _currentIndex,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
             onDestinationSelected: (index) {
               if (_currentIndex == index) return;
               setState(() {
                 _currentIndex = index;
                 _tabHistory.add(index);
+                _animatingTargetIndex = index;
               });
-              _pageController.animateToPage(
-                index,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-              );
+              _pageController
+                  .animateToPage(
+                    index,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                  )
+                  .whenComplete(() {
+                    if (mounted && _animatingTargetIndex == index) {
+                      _animatingTargetIndex = null;
+                    }
+                  });
             },
             destinations: const [
               NavigationDestination(
@@ -520,14 +558,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 label: 'Calendar',
               ),
               NavigationDestination(
+                icon: Icon(Icons.auto_stories_outlined),
+                selectedIcon: Icon(Icons.auto_stories_rounded),
+                label: 'Diary',
+              ),
+              NavigationDestination(
                 icon: Icon(Icons.insights_outlined),
                 selectedIcon: Icon(Icons.insights_rounded),
                 label: 'Stats',
               ),
               NavigationDestination(
-                icon: Icon(Icons.auto_stories_outlined),
-                selectedIcon: Icon(Icons.auto_stories_rounded),
-                label: 'Diary',
+                icon: Icon(Icons.favorite_outline_rounded),
+                selectedIcon: Icon(Icons.favorite_rounded),
+                label: 'Heart Rate',
               ),
               NavigationDestination(
                 icon: Icon(Icons.settings_outlined),

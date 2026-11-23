@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:http/http.dart' as http;
@@ -21,46 +22,108 @@ class BleHeartRateReading {
   });
 }
 
+class TelemetrySamplePoint {
+  final DateTime timestamp;
+  final int bpm;
+
+  const TelemetrySamplePoint({
+    required this.timestamp,
+    required this.bpm,
+  });
+}
+
+class DailyHeartRatePoint {
+  final String date;
+  final int minBpm;
+  final double avgBpm;
+  final int maxBpm;
+  final int restingBpm;
+  final int sampleCount;
+  final double zoneRestingMin;
+  final double zoneLightMin;
+  final double zoneCardioMin;
+  final double zonePeakMin;
+
+  const DailyHeartRatePoint({
+    required this.date,
+    required this.minBpm,
+    required this.avgBpm,
+    required this.maxBpm,
+    required this.restingBpm,
+    required this.sampleCount,
+    required this.zoneRestingMin,
+    required this.zoneLightMin,
+    required this.zoneCardioMin,
+    required this.zonePeakMin,
+  });
+
+  factory DailyHeartRatePoint.fromJson(Map<String, dynamic> json) {
+    return DailyHeartRatePoint(
+      date: (json['date'] as String?) ?? '',
+      minBpm: (json['min_bpm'] as num?)?.toInt() ?? 0,
+      avgBpm: (json['avg_bpm'] as num?)?.toDouble() ?? 0,
+      maxBpm: (json['max_bpm'] as num?)?.toInt() ?? 0,
+      restingBpm: (json['resting_bpm'] as num?)?.toInt() ?? 0,
+      sampleCount: (json['sample_count'] as num?)?.toInt() ?? 0,
+      zoneRestingMin: (json['zone_resting_min'] as num?)?.toDouble() ?? 0,
+      zoneLightMin: (json['zone_light_min'] as num?)?.toDouble() ?? 0,
+      zoneCardioMin: (json['zone_cardio_min'] as num?)?.toDouble() ?? 0,
+      zonePeakMin: (json['zone_peak_min'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
 class TelemetryState {
   final int? latestBpm;
   final int? batteryPercent;
   final bool bleStreaming;
+  final bool wsConnected;
   final bool isScanning;
   final bool ingestionPaused;
   final String? deviceName;
   final String? deviceId;
   final String statusMessage;
+  final List<TelemetrySamplePoint> recentSamples;
 
   const TelemetryState({
     this.latestBpm,
     this.batteryPercent,
     this.bleStreaming = false,
+    this.wsConnected = false,
     this.isScanning = false,
     this.ingestionPaused = false,
     this.deviceName,
     this.deviceId,
-    this.statusMessage = 'Idle — Ready to stream heart rate & battery telemetry',
+    this.statusMessage = 'Idle — Ready to stream or monitor live heart rate',
+    this.recentSamples = const [],
   });
+
+  bool get isLive => bleStreaming || wsConnected;
 
   TelemetryState copyWith({
     int? latestBpm,
+    bool clearLatestBpm = false,
     int? batteryPercent,
     bool? bleStreaming,
+    bool? wsConnected,
     bool? isScanning,
     bool? ingestionPaused,
     String? deviceName,
     String? deviceId,
     String? statusMessage,
+    List<TelemetrySamplePoint>? recentSamples,
   }) {
     return TelemetryState(
-      latestBpm: latestBpm ?? this.latestBpm,
+      latestBpm: clearLatestBpm ? null : (latestBpm ?? this.latestBpm),
       batteryPercent: batteryPercent ?? this.batteryPercent,
       bleStreaming: bleStreaming ?? this.bleStreaming,
+      wsConnected: wsConnected ?? this.wsConnected,
       isScanning: isScanning ?? this.isScanning,
       ingestionPaused: ingestionPaused ?? this.ingestionPaused,
       deviceName: deviceName ?? this.deviceName,
       deviceId: deviceId ?? this.deviceId,
       statusMessage: statusMessage ?? this.statusMessage,
+      recentSamples: recentSamples ?? this.recentSamples,
     );
   }
 }
@@ -73,6 +136,8 @@ class TelemetryService {
   static final Guid batteryServiceUuid = Guid('180f');
   static final Guid batteryLevelCharUuid = Guid('2a19');
 
+  static const int _maxSamples = 60;
+
   final SyncService _syncService = SyncService.instance;
   final ValueNotifier<TelemetryState> stateNotifier =
       ValueNotifier<TelemetryState>(const TelemetryState());
@@ -82,6 +147,9 @@ class TelemetryService {
   StreamSubscription<List<int>>? _batterySubscription;
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
   StreamSubscription<bool>? _isScanningSubscription;
+
+  WebSocket? _ws;
+  StreamSubscription<dynamic>? _wsSubscription;
 
   TelemetryService() {
     try {
@@ -94,12 +162,6 @@ class TelemetryService {
   }
 
   /// Parses a Bluetooth LE GATT Heart Rate Measurement (0x2A37) byte array.
-  /// Specification:
-  /// - Byte 0 (Flags):
-  ///   - Bit 0: Heart Rate Value Format (0 = UINT8, 1 = UINT16 LE)
-  ///   - Bits 1..2: Sensor Contact Status
-  ///   - Bit 3: Energy Expended Status (1 = UINT16 LE present)
-  ///   - Bit 4: RR-Interval Status (1 = one or more UINT16 LE 1/1024s values present)
   static BleHeartRateReading? parseBleHeartRatePacket(List<int> bytes) {
     if (bytes.length < 2) {
       return null;
@@ -167,6 +229,192 @@ class TelemetryService {
       return trimmed.substring(0, trimmed.length - 7);
     }
     return trimmed;
+  }
+
+  List<TelemetrySamplePoint> _appendSample(int bpm, DateTime ts) {
+    final current = stateNotifier.value.recentSamples;
+    final next = List<TelemetrySamplePoint>.from(current)
+      ..add(TelemetrySamplePoint(timestamp: ts, bpm: bpm));
+    if (next.length > _maxSamples) {
+      return next.sublist(next.length - _maxSamples);
+    }
+    return next;
+  }
+
+  void clearSamples() {
+    stateNotifier.value = stateNotifier.value.copyWith(
+      clearLatestBpm: true,
+      recentSamples: const [],
+    );
+  }
+
+  /// Connects to the backend WebSocket v2 live stream to observe wearable heart rate on the phone.
+  Future<bool> connectWebSocket({
+    String? baseUrlOverride,
+    String? tokenOverride,
+  }) async {
+    await disconnectWebSocket();
+
+    final rawUrl = baseUrlOverride ?? await _syncService.getBaseUrl();
+    final token = tokenOverride ?? await _syncService.getToken();
+    final rootUrl = _resolveRootUrl(rawUrl);
+
+    if (rootUrl.isEmpty || token == null || token.trim().isEmpty) {
+      stateNotifier.value = stateNotifier.value.copyWith(
+        wsConnected: false,
+        statusMessage: 'Configure Server URL & Token in Settings → Cloud Sync first',
+      );
+      return false;
+    }
+
+    final wsBase = rootUrl.startsWith('https://')
+        ? rootUrl.replaceFirst('https://', 'wss://')
+        : rootUrl.startsWith('http://')
+            ? rootUrl.replaceFirst('http://', 'ws://')
+            : 'wss://$rootUrl';
+
+    final wsUri =
+        '$wsBase/api/v2/data/real_time?types=heart_rate,battery_level,ingestion_pause&access_token=${Uri.encodeComponent(token.trim())}';
+
+    stateNotifier.value = stateNotifier.value.copyWith(
+      statusMessage: 'Connecting to live server stream...',
+    );
+
+    try {
+      final socket = await WebSocket.connect(wsUri).timeout(const Duration(seconds: 10));
+      _ws = socket;
+      stateNotifier.value = stateNotifier.value.copyWith(
+        wsConnected: true,
+        statusMessage: 'Connected to live telemetry stream',
+      );
+
+      _wsSubscription = socket.listen(
+        _handleWsMessage,
+        onError: (_) {
+          stateNotifier.value = stateNotifier.value.copyWith(
+            wsConnected: false,
+            statusMessage: 'Live WebSocket error — check server connection',
+          );
+          _cleanupWs();
+        },
+        onDone: () {
+          if (stateNotifier.value.wsConnected) {
+            stateNotifier.value = stateNotifier.value.copyWith(
+              wsConnected: false,
+              statusMessage: 'Live telemetry stream disconnected',
+            );
+          }
+          _cleanupWs();
+        },
+      );
+      return true;
+    } catch (e) {
+      stateNotifier.value = stateNotifier.value.copyWith(
+        wsConnected: false,
+        statusMessage: 'WebSocket connection failed: $e',
+      );
+      return false;
+    }
+  }
+
+  void _handleWsMessage(dynamic raw) {
+    if (raw is! String) return;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return;
+
+    final plainInt = int.tryParse(trimmed);
+    if (plainInt != null && plainInt > 0 && plainInt <= 300) {
+      final now = DateTime.now();
+      stateNotifier.value = stateNotifier.value.copyWith(
+        latestBpm: plainInt,
+        recentSamples: _appendSample(plainInt, now),
+      );
+      return;
+    }
+
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! Map<String, dynamic>) return;
+
+      final type = decoded['type'];
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : null;
+
+      if (type == 'ingestion_pause' || decoded.containsKey('ingestionPause')) {
+        final paused = decoded.containsKey('ingestionPause')
+            ? true
+            : (data?['paused'] == true || decoded['paused'] == true);
+        stateNotifier.value = stateNotifier.value.copyWith(ingestionPaused: paused);
+        return;
+      }
+
+      int? bat;
+      final batteryLevelObj = decoded['batteryLevel'] is Map<String, dynamic>
+          ? decoded['batteryLevel'] as Map<String, dynamic>
+          : data?['battery_level'] is Map<String, dynamic>
+              ? data!['battery_level'] as Map<String, dynamic>
+              : null;
+      final rawBat = batteryLevelObj?['percent'] ??
+          data?['percent'] ??
+          data?['battery'] ??
+          decoded['percent'] ??
+          decoded['battery'];
+      if (rawBat is num) {
+        bat = rawBat.toInt().clamp(0, 100);
+      }
+
+      if (type == 'battery_level' && bat != null) {
+        stateNotifier.value = stateNotifier.value.copyWith(batteryPercent: bat);
+        return;
+      }
+
+      final hrObj = decoded['heartRate'] is Map<String, dynamic>
+          ? decoded['heartRate'] as Map<String, dynamic>
+          : null;
+      final rawHr = hrObj?['bpm'] ??
+          data?['heart_rate'] ??
+          decoded['heart_rate'] ??
+          decoded['bpm'];
+      if (rawHr is num) {
+        final bpm = rawHr.round();
+        if (bpm > 0 && bpm <= 300) {
+          final now = DateTime.now();
+          stateNotifier.value = stateNotifier.value.copyWith(
+            latestBpm: bpm,
+            batteryPercent: bat ?? stateNotifier.value.batteryPercent,
+            ingestionPaused: false,
+            recentSamples: _appendSample(bpm, now),
+          );
+        }
+      } else if (bat != null) {
+        stateNotifier.value = stateNotifier.value.copyWith(batteryPercent: bat);
+      }
+    } catch (_) {
+      // Ignore malformed frames
+    }
+  }
+
+  void _cleanupWs() {
+    _wsSubscription?.cancel();
+    _wsSubscription = null;
+    _ws = null;
+  }
+
+  Future<void> disconnectWebSocket() async {
+    final socket = _ws;
+    _cleanupWs();
+    if (socket != null) {
+      try {
+        await socket.close();
+      } catch (_) {}
+    }
+    if (stateNotifier.value.wsConnected) {
+      stateNotifier.value = stateNotifier.value.copyWith(
+        wsConnected: false,
+        statusMessage: 'Disconnected from live stream',
+      );
+    }
   }
 
   /// Pushes a live heart rate and optional battery level reading to `POST /api/v1/data`.
@@ -325,6 +573,107 @@ class TelemetryService {
     }
   }
 
+  /// Fetches per-day aggregated heart rate history (`GET /api/v1/statistics/daily?days=N`).
+  Future<List<DailyHeartRatePoint>> fetchDailyHistory({
+    int days = 90,
+    String? baseUrlOverride,
+    String? tokenOverride,
+    http.Client? client,
+  }) async {
+    final rawUrl = baseUrlOverride ?? await _syncService.getBaseUrl();
+    final token = tokenOverride ?? await _syncService.getToken();
+    final rootUrl = _resolveRootUrl(rawUrl);
+    if (rootUrl.isEmpty || token == null || token.trim().isEmpty) {
+      return const [];
+    }
+
+    final httpClient = client ?? http.Client();
+    final shouldClose = client == null;
+
+    try {
+      final res = await httpClient
+          .get(
+            Uri.parse('$rootUrl/api/v1/statistics/daily?days=$days'),
+            headers: {'Authorization': 'Bearer ${token.trim()}'},
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic> && decoded['days'] is List) {
+          return (decoded['days'] as List)
+              .whereType<Map<String, dynamic>>()
+              .map(DailyHeartRatePoint.fromJson)
+              .where((d) => d.date.isNotEmpty)
+              .toList();
+        }
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    } finally {
+      if (shouldClose) {
+        httpClient.close();
+      }
+    }
+  }
+
+  /// Approves a 6-digit Wear OS pairing code (`POST /api/v1/watch/pair/approve`).
+  Future<({bool ok, String message})> approveWatchPairingCode(
+    String code, {
+    String deviceName = 'Wear OS Smartwatch',
+    String? baseUrlOverride,
+    String? tokenOverride,
+    http.Client? client,
+  }) async {
+    final clean = code.trim();
+    if (clean.length != 6 || int.tryParse(clean) == null) {
+      return (ok: false, message: 'Enter the 6-digit pairing code shown on your watch.');
+    }
+
+    final rawUrl = baseUrlOverride ?? await _syncService.getBaseUrl();
+    final token = tokenOverride ?? await _syncService.getToken();
+    final rootUrl = _resolveRootUrl(rawUrl);
+    if (rootUrl.isEmpty || token == null || token.trim().isEmpty) {
+      return (ok: false, message: 'Configure Server URL & Token in Settings → Cloud Sync first.');
+    }
+
+    final httpClient = client ?? http.Client();
+    final shouldClose = client == null;
+
+    try {
+      final res = await httpClient
+          .post(
+            Uri.parse('$rootUrl/api/v1/watch/pair/approve'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${token.trim()}',
+            },
+            body: jsonEncode({
+              'code': clean,
+              'device_name': deviceName,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return (
+          ok: true,
+          message: 'Watch paired! A scoped telemetry token was sent to your watch.',
+        );
+      }
+      return (
+        ok: false,
+        message: 'Pairing failed (HTTP ${res.statusCode}). Check the code or token.',
+      );
+    } catch (e) {
+      return (ok: false, message: 'Unable to approve watch code: $e');
+    } finally {
+      if (shouldClose) {
+        httpClient.close();
+      }
+    }
+  }
+
   /// Scans for Bluetooth LE devices.
   Stream<List<ScanResult>> get scanResults => FlutterBluePlus.scanResults;
 
@@ -377,7 +726,11 @@ class TelemetryService {
     );
 
     try {
-      await device.connect(license: License.nonprofit, timeout: const Duration(seconds: 12), autoConnect: false);
+      await device.connect(
+        license: License.nonprofit,
+        timeout: const Duration(seconds: 12),
+        autoConnect: false,
+      );
       _connectedDevice = device;
 
       _connectionSubscription = device.connectionState.listen((connectionState) {
@@ -418,7 +771,6 @@ class TelemetryService {
         return false;
       }
 
-      // Read initial battery if present
       if (batChar != null) {
         try {
           if (batChar.properties.read) {
@@ -440,15 +792,16 @@ class TelemetryService {
         } catch (_) {}
       }
 
-      // Subscribe to Heart Rate notifications
       await hrChar.setNotifyValue(true);
       _hrSubscription = hrChar.onValueReceived.listen((bytes) {
         final reading = parseBleHeartRatePacket(bytes);
         if (reading != null && reading.heartRate >= 25 && reading.heartRate <= 255) {
+          final now = DateTime.now();
           stateNotifier.value = stateNotifier.value.copyWith(
             latestBpm: reading.heartRate,
             bleStreaming: true,
             statusMessage: 'Streaming ${reading.heartRate} BPM from $name',
+            recentSamples: _appendSample(reading.heartRate, now),
           );
           unawaited(ingestTelemetrySample(
             heartRate: reading.heartRate,
@@ -478,6 +831,7 @@ class TelemetryService {
     _isScanningSubscription?.cancel();
     _isScanningSubscription = null;
     _cleanupSubscriptions();
+    _cleanupWs();
   }
 
   void _cleanupSubscriptions() {

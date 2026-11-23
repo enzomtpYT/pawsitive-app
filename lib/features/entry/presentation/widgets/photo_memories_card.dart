@@ -9,11 +9,13 @@ import '../../../../core/security/biometric_service.dart';
 class PhotoMemoriesCard extends StatelessWidget {
   final List<String> images;
   final ValueChanged<List<String>> onImagesChanged;
+  final bool readOnly;
 
   const PhotoMemoriesCard({
     super.key,
     required this.images,
     required this.onImagesChanged,
+    this.readOnly = false,
   });
 
   Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
@@ -142,10 +144,12 @@ class PhotoMemoriesCard extends StatelessWidget {
         builder: (ctx) => _PhotoViewerScreen(
           images: images,
           initialIndex: initialIndex,
-          onDelete: (idx) {
-            _removePhoto(idx);
-            Navigator.pop(ctx);
-          },
+          onDelete: readOnly
+              ? null
+              : (idx) {
+                  _removePhoto(idx);
+                  Navigator.pop(ctx);
+                },
         ),
       ),
     );
@@ -189,7 +193,7 @@ class PhotoMemoriesCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            if (images.isEmpty)
+            if (images.isEmpty && !readOnly)
               InkWell(
                 onTap: () => _showAddPhotoSheet(context),
                 borderRadius: BorderRadius.circular(12),
@@ -220,15 +224,15 @@ class PhotoMemoriesCard extends StatelessWidget {
                   ),
                 ),
               )
-            else
+            else if (images.isNotEmpty)
               SizedBox(
                 height: 96,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: images.length + (images.length < 4 ? 1 : 0),
+                  itemCount: images.length + (!readOnly && images.length < 4 ? 1 : 0),
                   separatorBuilder: (_, __) => const SizedBox(width: 10),
                   itemBuilder: (ctx, index) {
-                    if (index == images.length) {
+                    if (!readOnly && index == images.length) {
                       // Add Button Slot
                       return InkWell(
                         onTap: () => _showAddPhotoSheet(context),
@@ -267,21 +271,22 @@ class PhotoMemoriesCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        Positioned(
-                          top: 4,
-                          right: 4,
-                          child: GestureDetector(
-                            onTap: () => _removePhoto(index),
-                            child: Container(
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.black54,
+                        if (!readOnly)
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: GestureDetector(
+                              onTap: () => _removePhoto(index),
+                              child: Container(
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.black54,
+                                ),
+                                padding: const EdgeInsets.all(4),
+                                child: const Icon(Icons.close, size: 14, color: Colors.white),
                               ),
-                              padding: const EdgeInsets.all(4),
-                              child: const Icon(Icons.close, size: 14, color: Colors.white),
                             ),
                           ),
-                        ),
                       ],
                     );
                   },
@@ -297,12 +302,12 @@ class PhotoMemoriesCard extends StatelessWidget {
 class _PhotoViewerScreen extends StatefulWidget {
   final List<String> images;
   final int initialIndex;
-  final ValueChanged<int> onDelete;
+  final ValueChanged<int>? onDelete;
 
   const _PhotoViewerScreen({
     required this.images,
     required this.initialIndex,
-    required this.onDelete,
+    this.onDelete,
   });
 
   @override
@@ -338,11 +343,12 @@ class _PhotoViewerScreenState extends State<_PhotoViewerScreen> {
           style: const TextStyle(color: Colors.white),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-            onPressed: () => widget.onDelete(_currentIndex),
-            tooltip: 'Delete Photo',
-          ),
+          if (widget.onDelete != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+              onPressed: () => widget.onDelete!(_currentIndex),
+              tooltip: 'Delete Photo',
+            ),
         ],
       ),
       body: PageView.builder(

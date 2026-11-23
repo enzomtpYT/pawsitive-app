@@ -121,5 +121,66 @@ void main() {
       expect(stats!['maximum_beats_per_minute'], 142);
       expect(stats['CALORIES_BURNED'], 210);
     });
+
+    test('fetches daily heart rate history and approves 6-digit watch pairing code', () async {
+      final mockClient = MockClient((http.Request request) async {
+        if (request.url.path == '/api/v1/statistics/daily') {
+          return http.Response(
+            jsonEncode({
+              'days': [
+                {
+                  'date': '2026-05-01',
+                  'min_bpm': 58,
+                  'avg_bpm': 76.5,
+                  'max_bpm': 142,
+                  'resting_bpm': 60,
+                  'sample_count': 240,
+                  'zone_resting_min': 40.0,
+                  'zone_light_min': 12.5,
+                  'zone_cardio_min': 6.0,
+                  'zone_peak_min': 1.5,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/watch/pair/approve') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          if (body['code'] == '123456') {
+            return http.Response(jsonEncode({'status': 'approved'}), 200);
+          }
+          return http.Response('Invalid code', 404);
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final daily = await TelemetryService.instance.fetchDailyHistory(
+        days: 30,
+        baseUrlOverride: 'https://telemetry.example.com',
+        tokenOverride: 'paw_pat_test',
+        client: mockClient,
+      );
+      expect(daily, hasLength(1));
+      expect(daily.first.date, '2026-05-01');
+      expect(daily.first.restingBpm, 60);
+      expect(daily.first.zoneCardioMin, 6.0);
+
+      final badCode = await TelemetryService.instance.approveWatchPairingCode(
+        '12',
+        baseUrlOverride: 'https://telemetry.example.com',
+        tokenOverride: 'paw_pat_test',
+        client: mockClient,
+      );
+      expect(badCode.ok, isFalse);
+
+      final goodCode = await TelemetryService.instance.approveWatchPairingCode(
+        '123456',
+        baseUrlOverride: 'https://telemetry.example.com',
+        tokenOverride: 'paw_pat_test',
+        client: mockClient,
+      );
+      expect(goodCode.ok, isTrue);
+    });
   });
 }
