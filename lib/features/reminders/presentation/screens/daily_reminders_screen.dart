@@ -13,20 +13,70 @@ class DailyRemindersScreen extends StatefulWidget {
   State<DailyRemindersScreen> createState() => _DailyRemindersScreenState();
 }
 
-class _DailyRemindersScreenState extends State<DailyRemindersScreen> {
+class _DailyRemindersScreenState extends State<DailyRemindersScreen>
+    with WidgetsBindingObserver {
   final ReminderService _reminderService = ReminderService.instance;
   List<Reminder> _reminders = [];
   bool _isLoading = true;
+  bool? _canScheduleExact;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadReminders();
     _requestPermission();
+    _checkExactAlarmStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshExactAlarmStatus();
+    }
   }
 
   Future<void> _requestPermission() async {
     await _reminderService.requestPermissions();
+  }
+
+  Future<void> _checkExactAlarmStatus() async {
+    final allowed = await _reminderService.canScheduleExactAlarms();
+    if (mounted) {
+      setState(() => _canScheduleExact = allowed);
+    }
+  }
+
+  Future<void> _refreshExactAlarmStatus() async {
+    final previous = _canScheduleExact;
+    final allowed = await _reminderService.canScheduleExactAlarms();
+    if (allowed && previous == false) {
+      await _reminderService.rescheduleAllActive();
+    }
+    if (mounted) {
+      setState(() => _canScheduleExact = allowed);
+    }
+  }
+
+  Future<void> _enableExactAlarms() async {
+    final allowed = await _reminderService.requestExactAlarmPermission();
+    if (mounted) {
+      setState(() => _canScheduleExact = allowed);
+      if (allowed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Exact alarms enabled — reminders will arrive right on time.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _loadReminders() async {
@@ -204,7 +254,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Reminders help keep your daily tracking streak alive. Tapping a reminder opens today\'s entry.',
+                              'Reminders help keep your daily tracking streak alive. Tapping a reminder opens that exact day in Edit Mode — even after midnight.',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -215,6 +265,54 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen> {
                     ],
                   ),
                 ),
+                if (_canScheduleExact == false) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.tertiaryContainer.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: theme.colorScheme.tertiary.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          color: theme.colorScheme.onTertiaryContainer,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Prevent delayed reminders',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: theme.colorScheme.onTertiaryContainer,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Allow exact alarms so Android delivers reminders on time instead of batching them in Doze mode.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onTertiaryContainer.withValues(alpha: 0.85),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        FilledButton.tonal(
+                          onPressed: _enableExactAlarms,
+                          child: const Text('Enable'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
 
                 // Reminders list

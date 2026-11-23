@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pawsitive/core/notifications/reminder_service.dart';
 import 'package:pawsitive/features/reminders/domain/models/reminder.dart';
 
 void main() {
@@ -89,6 +90,73 @@ void main() {
       expect(updated.minute, 15);
       expect(updated.message, 'Morning');
       expect(updated.isEnabled, isFalse);
+    });
+  });
+
+  group('ReminderService Payload & Slot Resolution Tests', () {
+    test('open_date payload opens exact assigned day even after midnight', () {
+      final assignedDay = DateTime(2026, 11, 22);
+      final payload = ReminderService.buildDatePayload(assignedDay);
+      expect(payload, 'open_date:2026-11-22');
+
+      // User taps 23:55 reminder at 00:15 the next day (Nov 23)
+      final resolved = ReminderService.resolveTargetDateFromPayload(
+        payload,
+        now: DateTime(2026, 11, 23, 0, 15),
+      );
+      expect(resolved, DateTime(2026, 11, 22));
+    });
+
+    test('open_date payload opens exact assigned day even days later', () {
+      final resolved = ReminderService.resolveTargetDateFromPayload(
+        'open_date:2026-11-20',
+        now: DateTime(2026, 11, 23, 18, 0),
+      );
+      expect(resolved, DateTime(2026, 11, 20));
+    });
+
+    test('open_time payload resolves to yesterday when tapped after midnight', () {
+      final payload = ReminderService.buildFallbackTimePayload(23, 55);
+      expect(payload, 'open_time:23:55');
+
+      // Tapped at 00:15 on the 23rd -> resolves to the 22nd
+      final afterMidnight = ReminderService.resolveTargetDateFromPayload(
+        payload,
+        now: DateTime(2026, 11, 23, 0, 15),
+      );
+      expect(afterMidnight, DateTime(2026, 11, 22));
+
+      // Tapped at 23:58 on the 22nd -> resolves to the 22nd
+      final sameNight = ReminderService.resolveTargetDateFromPayload(
+        payload,
+        now: DateTime(2026, 11, 22, 23, 58),
+      );
+      expect(sameNight, DateTime(2026, 11, 22));
+    });
+
+    test('legacy open_today payload still resolves to current date', () {
+      final resolved = ReminderService.resolveTargetDateFromPayload(
+        ReminderService.payloadOpenToday,
+        now: DateTime(2026, 11, 23, 10, 30),
+      );
+      expect(resolved, DateTime(2026, 11, 23));
+    });
+
+    test('occurrenceNotificationId produces unique non-negative 31-bit IDs per slot', () {
+      const r1 = Reminder(id: 'uuid-alpha', hour: 23, minute: 55);
+      const r2 = Reminder(id: 'uuid-beta', hour: 23, minute: 55);
+
+      final ids = <int>{};
+      for (int slot = 0; slot < ReminderService.rollingHorizonDays; slot++) {
+        final id1 = ReminderService.occurrenceNotificationId(r1, slot);
+        final id2 = ReminderService.occurrenceNotificationId(r2, slot);
+        expect(id1, greaterThanOrEqualTo(0));
+        expect(id2, greaterThanOrEqualTo(0));
+        ids.add(id1);
+        ids.add(id2);
+      }
+
+      expect(ids.length, ReminderService.rollingHorizonDays * 2);
     });
   });
 }

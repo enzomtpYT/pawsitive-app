@@ -18,6 +18,7 @@ class DayDetailScreen extends StatefulWidget {
   final MoodPalette palette;
   final Function(DayEntry) onSave;
   final Function(String date)? onDeleteDate;
+  final bool startInEditMode;
 
   const DayDetailScreen({
     super.key,
@@ -26,6 +27,7 @@ class DayDetailScreen extends StatefulWidget {
     required this.palette,
     required this.onSave,
     this.onDeleteDate,
+    this.startInEditMode = false,
   });
 
   @override
@@ -63,11 +65,11 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     super.initState();
     _currentDate = widget.date;
     _notesController = TextEditingController();
-    _loadDayData(widget.initialEntry);
+    _loadDayData(widget.initialEntry, forceEdit: widget.startInEditMode);
     _loadCategories();
   }
 
-  void _loadDayData(DayEntry? entry) {
+  void _loadDayData(DayEntry? entry, {bool forceEdit = false}) {
     _currentEntry = entry;
     _scores = entry?.scores.isNotEmpty == true
         ? List.from(entry!.scores)
@@ -79,9 +81,9 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     _images = [];
 
     if (entry != null) {
-      // Filled days open in compact Preview Mode to save vertical space
-      _isEditing = false;
-      _isNotesPreview = true;
+      // Filled days open in compact Preview Mode unless explicitly launched for editing (e.g., from a reminder)
+      _isEditing = forceEdit;
+      _isNotesPreview = !forceEdit;
       _selectedEmotions.addAll(entry.emotions);
       _selectedActivities.addAll(entry.tags);
       _habitValues.addAll(entry.habits);

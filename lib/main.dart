@@ -258,6 +258,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final SyncService _syncService = SyncService();
   Timer? _autoSyncTimer;
   bool _isAutoSyncing = false;
+  DateTime? _pendingNotificationDate;
 
   @override
   void initState() {
@@ -316,6 +317,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       // Check for changes immediately when returning to foreground
       _runAutoSync();
+      // Keep the rolling per-date reminder horizon topped up once per day
+      ReminderService.instance.rescheduleAllActiveIfStale();
     }
   }
 
@@ -352,27 +355,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _entriesMap = map;
         _isLoading = false;
       });
+      if (_pendingNotificationDate != null) {
+        final pendingDate = _pendingNotificationDate!;
+        _pendingNotificationDate = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _openDayFromNotification(pendingDate);
+          }
+        });
+      }
     }
   }
 
   Future<void> _initReminders() async {
     await ReminderService.instance.initialize(
-      onOpenToday: () {
-        if (mounted) {
-          _openTodayEditor();
-        }
-      },
+      onOpenDate: _openDayFromNotification,
     );
+  }
+
+  void _openDayFromNotification(DateTime targetDate) {
+    final normalized = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    if (!mounted) return;
+    if (_isLoading) {
+      _pendingNotificationDate = normalized;
+      return;
+    }
+    final key = ReminderService.formatDateKey(normalized);
+    _openDayEditor(normalized, _entriesMap[key], startInEditMode: true);
   }
 
   void _openTodayEditor() {
     final now = DateTime.now();
-    final todayKey =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final todayKey = ReminderService.formatDateKey(now);
     _openDayEditor(now, _entriesMap[todayKey]);
   }
 
-  void _openDayEditor(DateTime date, DayEntry? initial) {
+  void _openDayEditor(
+    DateTime date,
+    DayEntry? initial, {
+    bool startInEditMode = false,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -380,6 +402,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           date: date,
           initialEntry: initial,
           palette: widget.currentPalette,
+          startInEditMode: startInEditMode,
           onSave: (entry) async {
             await _entryRepo.saveEntry(entry);
             await _loadEntries();
