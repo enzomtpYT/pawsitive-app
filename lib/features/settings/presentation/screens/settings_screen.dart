@@ -32,10 +32,14 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with AutomaticKeepAliveClientMixin {
   final SyncService _syncService = SyncService.instance;
   final BiometricService _biometricService = BiometricService.instance;
   final ReminderService _reminderService = ReminderService.instance;
+
+  @override
+  bool get wantKeepAlive => true;
 
   bool _biometricLockEnabled = false;
   int _activeRemindersCount = 0;
@@ -140,6 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 

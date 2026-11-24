@@ -21,6 +21,7 @@ import 'features/settings/presentation/screens/settings_screen.dart';
 import 'features/entry/presentation/widgets/fade_indexed_stack.dart';
 import 'core/security/biometric_service.dart';
 import 'core/security/app_lock_barrier.dart';
+import 'core/crypto/e2ee_service.dart';
 import 'core/notifications/reminder_service.dart';
 
 void main() async {
@@ -266,11 +267,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _pageController = PageController(initialPage: _currentIndex);
     _initReminders();
-    _loadEntries().then((_) {
-      _checkFirstBoot();
-      _startAutoSyncTimer();
-      _runAutoSync();
-    });
+    _bootAndLoad();
+  }
+
+  Future<void> _bootAndLoad() async {
+    await E2eeService.instance.boot();
+    await _loadEntries();
+    if (!mounted) return;
+    _checkFirstBoot();
+    _startAutoSyncTimer();
+    _runAutoSync();
   }
 
   void _startAutoSyncTimer() {
@@ -314,8 +320,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      // Check for changes immediately when returning to foreground
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      // Stop periodic 30s background polling while app is not visible (saves battery & radio)
+      _autoSyncTimer?.cancel();
+      _autoSyncTimer = null;
+    } else if (state == AppLifecycleState.resumed) {
+      // Resume periodic polling and sync immediately when returning to foreground
+      _startAutoSyncTimer();
       _runAutoSync();
       // Keep the rolling per-date reminder horizon topped up once per day
       ReminderService.instance.rescheduleAllActiveIfStale();
@@ -403,13 +414,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           initialEntry: initial,
           palette: widget.currentPalette,
           startInEditMode: startInEditMode,
-          onSave: (entry) async {
-            await _entryRepo.saveEntry(entry);
-            await _loadEntries();
+          onSave: (entry) {
+            // DayDetailScreen already persisted to SQLite; patch in-memory state incrementally
+            if (!mounted) return;
+            setState(() {
+              final nextMap = Map<String, DayEntry>.from(_entriesMap);
+              nextMap[entry.date] = entry;
+              _entriesMap = nextMap;
+              final nextList = List<DayEntry>.from(_entriesList)
+                ..removeWhere((e) => e.date == entry.date)
+                ..add(entry)
+                ..sort((a, b) => b.date.compareTo(a.date));
+              _entriesList = nextList;
+            });
           },
-          onDeleteDate: (dateStr) async {
-            await _entryRepo.deleteEntry(dateStr);
-            await _loadEntries();
+          onDeleteDate: (dateStr) {
+            // DayDetailScreen already soft-deleted in SQLite; patch in-memory state incrementally
+            if (!mounted) return;
+            setState(() {
+              final nextMap = Map<String, DayEntry>.from(_entriesMap)..remove(dateStr);
+              _entriesMap = nextMap;
+              _entriesList = _entriesList.where((e) => e.date != dateStr).toList();
+            });
           },
         ),
       ),

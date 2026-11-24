@@ -65,6 +65,7 @@ class SyncService {
   final LocalDatabase _localDB = LocalDatabase.instance;
   final CustomPaletteService _paletteService = CustomPaletteService();
   final ReminderService _reminderService = ReminderService.instance;
+  final http.Client _sharedClient = http.Client();
 
   static String _normalizeUrl(String url) {
     var trimmed = url.trim();
@@ -180,8 +181,7 @@ class SyncService {
       await resetSyncState();
     }
 
-    final httpClient = client ?? http.Client();
-    final shouldCloseClient = client == null;
+    final httpClient = client ?? _sharedClient;
 
     final prefs = await SharedPreferences.getInstance();
     final lastSync = prefs.getInt(_keyLastSync) ?? 0;
@@ -690,10 +690,6 @@ class SyncService {
     } catch (e) {
       // Safe local-first fallback if network is offline or backend unreachable
       return const SyncResult(success: false);
-    } finally {
-      if (shouldCloseClient) {
-        httpClient.close();
-      }
     }
   }
 
@@ -718,8 +714,8 @@ class SyncService {
     final hasUnsyncedEntries = await _localDB.hasUnsyncedChanges();
     if (hasUnsyncedEntries) return true;
 
-    final entriesWithLocalImages = await _localDB.getEntriesWithLocalImages();
-    if (entriesWithLocalImages.isNotEmpty) return true;
+    final hasLocalImages = await _localDB.hasLocalImageReferences();
+    if (hasLocalImages) return true;
 
     final prefs = await SharedPreferences.getInstance();
     final isTaxonomyDirty = prefs.getBool('taxonomy_is_dirty') ?? false;
@@ -740,8 +736,7 @@ class SyncService {
     if (baseUrl.isEmpty) return false;
 
     final lastSync = await getLastSync();
-    final httpClient = client ?? http.Client();
-    final shouldCloseClient = client == null;
+    final httpClient = client ?? _sharedClient;
 
     try {
       final res = await httpClient
@@ -758,10 +753,6 @@ class SyncService {
       return false;
     } catch (_) {
       return false;
-    } finally {
-      if (shouldCloseClient) {
-        httpClient.close();
-      }
     }
   }
 
@@ -795,8 +786,7 @@ class SyncService {
         : normalized;
     final healthUri = Uri.parse('$rootUrl/health');
 
-    final httpClient = client ?? http.Client();
-    final shouldCloseClient = client == null;
+    final httpClient = client ?? _sharedClient;
 
     try {
       final res = await httpClient.get(healthUri).timeout(const Duration(seconds: 8));
@@ -846,10 +836,6 @@ class SyncService {
         status: ServerCompatibilityStatus.offline,
         details: e.toString(),
       );
-    } finally {
-      if (shouldCloseClient) {
-        httpClient.close();
-      }
     }
   }
 }

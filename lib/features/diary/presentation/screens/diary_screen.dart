@@ -20,8 +20,23 @@ class DiaryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final sortedEntries = List<DayEntry>.from(entries)
-      ..sort((a, b) => b.date.compareTo(a.date));
+    // Avoid O(N log N) copy & sort when entries are already ordered descending by date
+    bool isDescending = true;
+    for (int i = 1; i < entries.length; i++) {
+      if (entries[i - 1].date.compareTo(entries[i].date) < 0) {
+        isDescending = false;
+        break;
+      }
+    }
+    final sortedEntries = isDescending
+        ? entries
+        : (List<DayEntry>.from(entries)..sort((a, b) => b.date.compareTo(a.date)));
+
+    final markdownStyleSheet = MarkdownStyleSheet.fromTheme(theme).copyWith(
+      p: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
+      listBullet: theme.textTheme.bodyMedium,
+    );
+    final thumbCachePx = (64 * MediaQuery.devicePixelRatioOf(context)).round();
 
     return Scaffold(
       appBar: AppBar(
@@ -98,10 +113,7 @@ class DiaryScreen extends StatelessWidget {
                             const SizedBox(height: 10),
                             MarkdownBody(
                               data: entry.notes!,
-                              styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-                                p: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
-                                listBullet: theme.textTheme.bodyMedium,
-                              ),
+                              styleSheet: markdownStyleSheet,
                             ),
                           ],
                           if (entry.tags.isNotEmpty) ...[
@@ -142,6 +154,8 @@ class DiaryScreen extends StatelessWidget {
                                       File(entry.images[imgIdx]),
                                       width: 64,
                                       height: 64,
+                                      cacheWidth: thumbCachePx,
+                                      cacheHeight: thumbCachePx,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                                     ),

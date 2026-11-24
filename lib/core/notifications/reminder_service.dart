@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
@@ -164,8 +164,8 @@ class ReminderService {
     // Seed default reminder on initial run if not yet initialized
     await _seedDefaultReminderIfNeeded();
 
-    // Re-schedule all active reminders on app startup to refresh the rolling 14-day window
-    await rescheduleAllActive();
+    // Refresh the rolling per-date window at most once per calendar day on startup
+    await rescheduleAllActiveIfStale();
   }
 
   Future<bool> requestPermissions() async {

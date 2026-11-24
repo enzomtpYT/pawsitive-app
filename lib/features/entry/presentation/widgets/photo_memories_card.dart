@@ -263,6 +263,7 @@ class PhotoMemoriesCard extends StatelessWidget {
                               child: PhotoMemoryImage(
                                 imgPath: imgPath,
                                 fit: BoxFit.cover,
+                                cacheWidth: (96 * MediaQuery.devicePixelRatioOf(context)).round(),
                                 errorWidget: Container(
                                   color: colorScheme.surfaceContainerHighest,
                                   child: const Icon(Icons.broken_image_rounded),
@@ -377,76 +378,57 @@ class _PhotoViewerScreenState extends State<_PhotoViewerScreen> {
   }
 }
 
-class PhotoMemoryImage extends StatelessWidget {
+class PhotoMemoryImage extends StatefulWidget {
   final String imgPath;
   final BoxFit fit;
   final Widget? errorWidget;
+  final int? cacheWidth;
 
   const PhotoMemoryImage({
     super.key,
     required this.imgPath,
     this.fit = BoxFit.cover,
     this.errorWidget,
+    this.cacheWidth,
   });
 
   @override
-  Widget build(BuildContext context) {
-    if (imgPath.startsWith('/api/') || imgPath.startsWith('http://') || imgPath.startsWith('https://')) {
-      return FutureBuilder<Map<String, String?>>(
-        future: _resolvePhotoInfo(),
-        builder: (ctx, snapshot) {
-          final data = snapshot.data;
-          final localPath = data?['local_path'];
-          if (localPath != null && File(localPath).existsSync()) {
-            return Image.file(
-              File(localPath),
-              fit: fit,
-              errorBuilder: (_, __, ___) =>
-                  errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
-            );
-          }
+  State<PhotoMemoryImage> createState() => _PhotoMemoryImageState();
+}
 
-          final url = data?['url'];
-          if (url != null && url.isNotEmpty) {
-            return Image.network(
-              url,
-              fit: fit,
-              errorBuilder: (_, __, ___) =>
-                  errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
-              loadingBuilder: (ctx, child, progress) {
-                if (progress == null) return child;
-                return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-              },
-            );
-          }
+class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
+  Future<Map<String, String?>>? _resolutionFuture;
 
-          return Container(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            child: const Center(child: Icon(Icons.photo_outlined)),
-          );
-        },
-      );
+  bool get _isRemote =>
+      widget.imgPath.startsWith('/api/') ||
+      widget.imgPath.startsWith('http://') ||
+      widget.imgPath.startsWith('https://');
+
+  @override
+  void initState() {
+    super.initState();
+    _resolutionFuture = _resolvePhotoInfo();
+  }
+
+  @override
+  void didUpdateWidget(covariant PhotoMemoryImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imgPath != widget.imgPath) {
+      _resolutionFuture = _resolvePhotoInfo();
     }
-
-    final file = File(imgPath);
-    if (file.existsSync()) {
-      return Image.file(
-        file,
-        fit: fit,
-        errorBuilder: (_, __, ___) =>
-            errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
-      );
-    }
-
-    return errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded));
   }
 
   Future<Map<String, String?>> _resolvePhotoInfo() async {
-    final photoId = imgPath.split('/').last.split('?').first;
+    if (!_isRemote) {
+      final exists = await File(widget.imgPath).exists();
+      return exists ? {'local_path': widget.imgPath} : {};
+    }
+
+    final photoId = widget.imgPath.split('/').last.split('?').first;
     try {
       final appDir = await getApplicationDocumentsDirectory();
       final localCandidate = p.join(appDir.path, 'entry_images', '$photoId.jpg');
-      if (File(localCandidate).existsSync()) {
+      if (await File(localCandidate).exists()) {
         return {'local_path': localCandidate};
       }
     } catch (_) {}
@@ -458,12 +440,57 @@ class PhotoMemoryImage extends StatelessWidget {
         : baseUrl.endsWith('/api/v1/')
             ? baseUrl.substring(0, baseUrl.length - 8)
             : baseUrl;
-    final sep = imgPath.contains('?') ? '&' : '?';
+    final sep = widget.imgPath.contains('?') ? '&' : '?';
     final tokenQuery = (token != null && token.isNotEmpty) ? '${sep}access_token=$token' : '';
-    final fullUrl = imgPath.startsWith('http')
-        ? imgPath
-        : '$rootUrl$imgPath$tokenQuery';
+    final fullUrl = widget.imgPath.startsWith('http')
+        ? widget.imgPath
+        : '$rootUrl${widget.imgPath}$tokenQuery';
 
     return {'url': fullUrl};
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveCacheWidth = widget.cacheWidth;
+
+    return FutureBuilder<Map<String, String?>>(
+      future: _resolutionFuture,
+      builder: (ctx, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: const Center(child: Icon(Icons.photo_outlined)),
+          );
+        }
+        final data = snapshot.data;
+        final localPath = data?['local_path'];
+        if (localPath != null) {
+          return Image.file(
+            File(localPath),
+            fit: widget.fit,
+            cacheWidth: effectiveCacheWidth,
+            errorBuilder: (_, __, ___) =>
+                widget.errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
+          );
+        }
+
+        final url = data?['url'];
+        if (url != null && url.isNotEmpty) {
+          return Image.network(
+            url,
+            fit: widget.fit,
+            cacheWidth: effectiveCacheWidth,
+            errorBuilder: (_, __, ___) =>
+                widget.errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
+            loadingBuilder: (ctx, child, progress) {
+              if (progress == null) return child;
+              return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+            },
+          );
+        }
+
+        return widget.errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded));
+      },
+    );
   }
 }

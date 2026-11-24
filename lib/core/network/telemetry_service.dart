@@ -150,6 +150,10 @@ class TelemetryService {
 
   WebSocket? _ws;
   StreamSubscription<dynamic>? _wsSubscription;
+  final http.Client _sharedClient = http.Client();
+  DateTime? _lastBleIngestAt;
+  String? _cachedBleBaseUrl;
+  String? _cachedBleToken;
 
   TelemetryService() {
     try {
@@ -433,8 +437,7 @@ class TelemetryService {
       return false;
     }
 
-    final httpClient = client ?? http.Client();
-    final shouldClose = client == null;
+    final httpClient = client ?? _sharedClient;
     final ts = measuredAt ?? DateTime.now().toUtc().millisecondsSinceEpoch;
 
     try {
@@ -476,10 +479,6 @@ class TelemetryService {
       return false;
     } catch (_) {
       return false;
-    } finally {
-      if (shouldClose) {
-        httpClient.close();
-      }
     }
   }
 
@@ -497,8 +496,7 @@ class TelemetryService {
       return false;
     }
 
-    final httpClient = client ?? http.Client();
-    final shouldClose = client == null;
+    final httpClient = client ?? _sharedClient;
     final uri = Uri.parse('$rootUrl/api/v1/data/ingestion_pause');
     final headers = {
       'Authorization': 'Bearer ${token.trim()}',
@@ -529,10 +527,6 @@ class TelemetryService {
       return false;
     } catch (_) {
       return false;
-    } finally {
-      if (shouldClose) {
-        httpClient.close();
-      }
     }
   }
 
@@ -550,8 +544,7 @@ class TelemetryService {
       return null;
     }
 
-    final httpClient = client ?? http.Client();
-    final shouldClose = client == null;
+    final httpClient = client ?? _sharedClient;
 
     try {
       final res = await httpClient
@@ -566,10 +559,6 @@ class TelemetryService {
       return null;
     } catch (_) {
       return null;
-    } finally {
-      if (shouldClose) {
-        httpClient.close();
-      }
     }
   }
 
@@ -587,8 +576,7 @@ class TelemetryService {
       return const [];
     }
 
-    final httpClient = client ?? http.Client();
-    final shouldClose = client == null;
+    final httpClient = client ?? _sharedClient;
 
     try {
       final res = await httpClient
@@ -610,10 +598,6 @@ class TelemetryService {
       return const [];
     } catch (_) {
       return const [];
-    } finally {
-      if (shouldClose) {
-        httpClient.close();
-      }
     }
   }
 
@@ -637,8 +621,7 @@ class TelemetryService {
       return (ok: false, message: 'Configure Server URL & Token in Settings → Cloud Sync first.');
     }
 
-    final httpClient = client ?? http.Client();
-    final shouldClose = client == null;
+    final httpClient = client ?? _sharedClient;
 
     try {
       final res = await httpClient
@@ -667,10 +650,6 @@ class TelemetryService {
       );
     } catch (e) {
       return (ok: false, message: 'Unable to approve watch code: $e');
-    } finally {
-      if (shouldClose) {
-        httpClient.close();
-      }
     }
   }
 
@@ -792,6 +771,10 @@ class TelemetryService {
         } catch (_) {}
       }
 
+      _cachedBleBaseUrl = await _syncService.getBaseUrl();
+      _cachedBleToken = await _syncService.getToken();
+      _lastBleIngestAt = null;
+
       await hrChar.setNotifyValue(true);
       _hrSubscription = hrChar.onValueReceived.listen((bytes) {
         final reading = parseBleHeartRatePacket(bytes);
@@ -803,10 +786,17 @@ class TelemetryService {
             statusMessage: 'Streaming ${reading.heartRate} BPM from $name',
             recentSamples: _appendSample(reading.heartRate, now),
           );
-          unawaited(ingestTelemetrySample(
-            heartRate: reading.heartRate,
-            batteryPercent: stateNotifier.value.batteryPercent,
-          ));
+          // Throttle BLE HTTP uploads to >= 2s cadence & reuse cached credentials + keep-alive client
+          final lastPush = _lastBleIngestAt;
+          if (lastPush == null || now.difference(lastPush).inMilliseconds >= 2000) {
+            _lastBleIngestAt = now;
+            unawaited(ingestTelemetrySample(
+              heartRate: reading.heartRate,
+              batteryPercent: stateNotifier.value.batteryPercent,
+              baseUrlOverride: _cachedBleBaseUrl,
+              tokenOverride: _cachedBleToken,
+            ));
+          }
         }
       });
 
@@ -845,12 +835,16 @@ class TelemetryService {
   }
 
   Future<void> disconnectBleDevice() async {
+    // Capture device reference BEFORE clearing subscriptions so disconnect() actually executes!
+    final device = _connectedDevice;
     _cleanupSubscriptions();
-    if (_connectedDevice != null) {
+    _cachedBleBaseUrl = null;
+    _cachedBleToken = null;
+    _lastBleIngestAt = null;
+    if (device != null) {
       try {
-        await _connectedDevice!.disconnect();
+        await device.disconnect();
       } catch (_) {}
-      _connectedDevice = null;
     }
     stateNotifier.value = stateNotifier.value.copyWith(
       bleStreaming: false,

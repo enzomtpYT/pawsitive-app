@@ -30,9 +30,15 @@ class LocalDatabase {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
+        try {
+          await db.rawQuery('PRAGMA journal_mode = WAL');
+          await db.rawQuery('PRAGMA synchronous = NORMAL');
+        } catch (_) {
+          // In-memory SQLite in unit tests does not support WAL
+        }
       },
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
@@ -60,7 +66,7 @@ class LocalDatabase {
       )
     ''');
 
-    await db.execute('CREATE INDEX idx_day_entries_date ON day_entries(date)');
+    await db.execute('CREATE INDEX idx_day_entries_active_date ON day_entries(is_deleted, date DESC)');
     await db.execute('CREATE INDEX idx_day_entries_sync ON day_entries(is_synced)');
 
     await db.execute('''
@@ -87,7 +93,12 @@ class LocalDatabase {
   }
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
-    // Initial release (v1.0.0). No pre-existing migrations required.
+    if (oldVersion < 2) {
+      await db.execute('DROP INDEX IF EXISTS idx_day_entries_date');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_day_entries_active_date ON day_entries(is_deleted, date DESC)',
+      );
+    }
   }
 
   // --- Category Operations ---
@@ -416,6 +427,40 @@ class LocalDatabase {
     return maps.map((e) => DayEntry.fromMap(e)).toList();
   }
 
+  /// Lightweight check for pending local image uploads without deserializing DayEntry rows.
+  Future<bool> hasLocalImageReferences() async {
+    final db = await instance.database;
+    final rows = await db.query(
+      'day_entries',
+      columns: ['images'],
+      where: 'is_deleted = 0 AND images != ? AND images != ? AND images != ?',
+      whereArgs: ['', '[]', 'null'],
+    );
+    for (final row in rows) {
+      final raw = row['images']?.toString() ?? '';
+      if (raw.isEmpty || raw == '[]') continue;
+      // Fast check: remote URLs contain `/api/`, `http://`, or `https://`; local files are paths
+      if (!raw.contains('/api/') && !raw.contains('http://') && !raw.contains('https://')) {
+        return true;
+      }
+      // Mixed list fallback: parse only when row contains remote URLs too
+      final trimmed = raw.trim();
+      if (trimmed.startsWith('[')) {
+        final parts = trimmed.substring(1, trimmed.length - 1).split(',');
+        for (final part in parts) {
+          final clean = part.trim().replaceAll('"', '');
+          if (clean.isNotEmpty &&
+              !clean.startsWith('http://') &&
+              !clean.startsWith('https://') &&
+              !clean.startsWith('/api/')) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   Future<List<DayEntry>> getEntriesWithLocalImages() async {
     final db = await instance.database;
     final maps = await db.query(
@@ -443,35 +488,44 @@ class LocalDatabase {
   }
 
   Future<void> applyRemoteEntries(List<DayEntry> remoteEntries) async {
+    if (remoteEntries.isEmpty) return;
     final db = await instance.database;
     await db.transaction((txn) async {
-      for (final remote in remoteEntries) {
-        final existingMaps = await txn.query(
-          'day_entries',
-          where: 'id = ? OR date = ?',
-          whereArgs: [remote.id, remote.date],
-        );
+      // Pre-fetch lightweight (id, date, updated_at) map in 1 query instead of N queries
+      final existingRows = await txn.query(
+        'day_entries',
+        columns: ['id', 'date', 'updated_at'],
+      );
+      final updatedById = <String, int>{};
+      final updatedByDate = <String, int>{};
+      for (final row in existingRows) {
+        final id = row['id'] as String;
+        final date = row['date'] as String;
+        final updatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+        updatedById[id] = updatedAt;
+        updatedByDate[date] = updatedAt;
+      }
 
-        if (existingMaps.isEmpty) {
-          await txn.insert(
-            'day_entries',
-            remote.copyWith(isSynced: true, updatedAt: remote.updatedAt).toMap(),
-          );
-        } else {
-          final existing = DayEntry.fromMap(existingMaps.first);
-          if (remote.updatedAt >= existing.updatedAt) {
-            await txn.delete(
+      final batch = txn.batch();
+      for (final remote in remoteEntries) {
+        final existingUpdated = updatedById[remote.id] ?? updatedByDate[remote.date];
+        if (existingUpdated == null || remote.updatedAt >= existingUpdated) {
+          if (existingUpdated != null) {
+            batch.delete(
               'day_entries',
               where: 'id = ? OR date = ?',
               whereArgs: [remote.id, remote.date],
             );
-            await txn.insert(
-              'day_entries',
-              remote.copyWith(isSynced: true, updatedAt: remote.updatedAt).toMap(),
-            );
           }
+          batch.insert(
+            'day_entries',
+            remote.copyWith(isSynced: true, updatedAt: remote.updatedAt).toMap(),
+          );
+          updatedById[remote.id] = remote.updatedAt;
+          updatedByDate[remote.date] = remote.updatedAt;
         }
       }
+      await batch.commit(noResult: true);
     });
   }
 
@@ -506,6 +560,7 @@ class LocalDatabase {
     if (remoteTags.isEmpty) return;
     final db = await instance.database;
     await db.transaction((txn) async {
+      final batch = txn.batch();
       for (final raw in remoteTags) {
         final id = raw['id']?.toString() ?? '';
         final catId = raw['category_id']?.toString() ?? '';
@@ -517,16 +572,16 @@ class LocalDatabase {
         }
         final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
         if (isDeleted) {
-          await txn.delete('custom_tags', where: 'id = ?', whereArgs: [id]);
+          batch.delete('custom_tags', where: 'id = ?', whereArgs: [id]);
         } else {
-          await txn.delete(
+          batch.delete(
             'custom_tags',
             where: 'category_id = ? AND lower(trim(name)) = lower(?)',
             whereArgs: [catId, name],
           );
           final createdAt = (raw['created_at'] as num?)?.toInt() ??
               DateTime.now().toUtc().millisecondsSinceEpoch;
-          await txn.insert(
+          batch.insert(
             'custom_tags',
             {
               'id': id,
@@ -538,6 +593,7 @@ class LocalDatabase {
           );
         }
       }
+      await batch.commit(noResult: true);
     });
   }
 }

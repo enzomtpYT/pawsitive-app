@@ -28,7 +28,7 @@ class StatsScreen extends StatefulWidget {
   State<StatsScreen> createState() => _StatsScreenState();
 }
 
-class _StatsScreenState extends State<StatsScreen> {
+class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClientMixin {
   StatsTimeRange _timeRange = StatsTimeRange.days90;
   _StatsSubTab _activeTab = _StatsSubTab.overview;
 
@@ -41,10 +41,51 @@ class _StatsScreenState extends State<StatsScreen> {
   List<DailyHeartRatePoint> _dailyHr = const [];
   bool _loadingHr = false;
 
+  // Memoized analytics caches (recomputed only when underlying inputs change)
+  List<DayEntry>? _cachedEntriesRef;
+  List<DayEntry> _allSorted = const [];
+  StatsTimeRange? _cachedSliceRange;
+  StatsRangeSlice? _sliceCache;
+  StatsOverviewMetrics? _overviewCache;
+  List<MoodTimelinePoint>? _timelineCache;
+  List<WeekdayMetric>? _weekdaysCache;
+  int? _cachedMinSamples;
+  List<DriverImpactMetric>? _driversCache;
+  List<CategoryItem>? _cachedCategoriesRef;
+  List<HabitInsightMetric>? _habitsCache;
+  List<DailyHeartRatePoint>? _cachedDailyHrRef;
+  BiometricSummaryMetrics? _biometricsCache;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  void _invalidateRangeCaches() {
+    _sliceCache = null;
+    _overviewCache = null;
+    _timelineCache = null;
+    _weekdaysCache = null;
+    _driversCache = null;
+    _habitsCache = null;
+    _biometricsCache = null;
+  }
+
   @override
   void initState() {
     super.initState();
     _loadDailyHr();
+  }
+
+  @override
+  void didUpdateWidget(covariant StatsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.entries, widget.entries)) {
+      _cachedEntriesRef = null;
+      _invalidateRangeCaches();
+    }
+    if (!identical(oldWidget.categories, widget.categories)) {
+      _cachedCategoriesRef = null;
+      _habitsCache = null;
+    }
   }
 
   Future<void> _loadDailyHr() async {
@@ -68,34 +109,78 @@ class _StatsScreenState extends State<StatsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final allSorted = StatsAnalytics.activeSortedEntries(widget.entries);
-    final slice = StatsAnalytics.filterByRange(allSorted, _timeRange);
-    final overview = StatsAnalytics.computeOverview(
+    if (!identical(_cachedEntriesRef, widget.entries)) {
+      _allSorted = StatsAnalytics.activeSortedEntries(widget.entries);
+      _cachedEntriesRef = widget.entries;
+      _invalidateRangeCaches();
+    }
+    if (_sliceCache == null || _cachedSliceRange != _timeRange) {
+      _sliceCache = StatsAnalytics.filterByRange(_allSorted, _timeRange);
+      _cachedSliceRange = _timeRange;
+      _overviewCache = null;
+      _timelineCache = null;
+      _weekdaysCache = null;
+      _driversCache = null;
+      _habitsCache = null;
+      _biometricsCache = null;
+    }
+    final allSorted = _allSorted;
+    final slice = _sliceCache!;
+
+    final overview = _overviewCache ??= StatsAnalytics.computeOverview(
       slice.current,
       slice.previous,
       allSorted,
       slice.spanDays,
     );
-    final timeline = StatsAnalytics.computeTimeline(slice.current);
-    final weekdays = StatsAnalytics.computeWeekdays(slice.current);
-    final drivers = StatsAnalytics.computeDriverImpacts(
-      slice.current,
-      minSamples: _minSamples,
-    );
-    final habits = StatsAnalytics.computeHabits(
-      slice.current,
-      widget.categories,
-      slice.spanDays,
-    );
-    final biometrics = StatsAnalytics.computeBiometrics(
-      slice.current,
-      _dailyHr,
-      slice.startDate,
-      slice.endDate,
-    );
+    final timeline = _timelineCache ??= StatsAnalytics.computeTimeline(slice.current);
+    final weekdays = _weekdaysCache ??= StatsAnalytics.computeWeekdays(slice.current);
+
+    if (_cachedMinSamples != _minSamples) {
+      _driversCache = null;
+      _cachedMinSamples = _minSamples;
+    }
+    final drivers = (_activeTab == _StatsSubTab.drivers)
+        ? (_driversCache ??= StatsAnalytics.computeDriverImpacts(
+            slice.current,
+            minSamples: _minSamples,
+          ))
+        : (_driversCache ?? const <DriverImpactMetric>[]);
+
+    if (!identical(_cachedCategoriesRef, widget.categories)) {
+      _habitsCache = null;
+      _cachedCategoriesRef = widget.categories;
+    }
+    final habits = (_activeTab == _StatsSubTab.habitsHr)
+        ? (_habitsCache ??= StatsAnalytics.computeHabits(
+            slice.current,
+            widget.categories,
+            slice.spanDays,
+          ))
+        : (_habitsCache ?? const <HabitInsightMetric>[]);
+
+    if (!identical(_cachedDailyHrRef, _dailyHr)) {
+      _biometricsCache = null;
+      _cachedDailyHrRef = _dailyHr;
+    }
+    final biometrics = (_activeTab == _StatsSubTab.habitsHr)
+        ? (_biometricsCache ??= StatsAnalytics.computeBiometrics(
+            slice.current,
+            _dailyHr,
+            slice.startDate,
+            slice.endDate,
+          ))
+        : (_biometricsCache ??
+            StatsAnalytics.computeBiometrics(
+              const [],
+              const [],
+              slice.startDate,
+              slice.endDate,
+            ));
 
     final activeHabit = habits.isEmpty
         ? null

@@ -68,10 +68,13 @@ class _YearGridWidgetState extends State<YearGridWidget> {
   @override
   void didUpdateWidget(covariant YearGridWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldMin = _minYear;
-    _calculateDateRange();
-    if (_minYear != oldMin) {
-      _hasScrolledToInitial = false;
+    if (!identical(widget.entriesMap, oldWidget.entriesMap) ||
+        widget.entriesMap.length != oldWidget.entriesMap.length) {
+      final oldMin = _minYear;
+      _calculateDateRange();
+      if (_minYear != oldMin) {
+        _hasScrolledToInitial = false;
+      }
     }
   }
 
@@ -219,9 +222,10 @@ class _YearGridWidgetState extends State<YearGridWidget> {
 
     final isCurrentMonth = now.year == year && now.month == month;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 28),
-      child: Column(
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 28),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // Month & Year Header
@@ -355,6 +359,7 @@ class _YearGridWidgetState extends State<YearGridWidget> {
           }),
         ],
       ),
+    ),
     );
   }
 }

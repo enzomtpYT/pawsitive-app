@@ -11,9 +11,13 @@ class HeartRateScreen extends StatefulWidget {
   State<HeartRateScreen> createState() => _HeartRateScreenState();
 }
 
-class _HeartRateScreenState extends State<HeartRateScreen> {
+class _HeartRateScreenState extends State<HeartRateScreen>
+    with AutomaticKeepAliveClientMixin {
   final TelemetryService _telemetry = TelemetryService.instance;
   final TextEditingController _watchCodeController = TextEditingController();
+
+  @override
+  bool get wantKeepAlive => true;
 
   String _statsRange = '24h';
   Map<String, dynamic>? _serverStats;
@@ -210,6 +214,7 @@ class _HeartRateScreenState extends State<HeartRateScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -806,19 +811,24 @@ class _LiveWaveformPainter extends CustomPainter {
   final Color lineColor;
   final Color gridColor;
 
-  static final Paint _gridPaint = Paint()..strokeWidth = 1;
-  static final Paint _linePaint = Paint()
-    ..strokeWidth = 2.4
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _gridPaint;
+  final Paint _linePaint;
+  final Paint _fillPaint;
 
   _LiveWaveformPainter({
     required this.samples,
     required this.lineColor,
     required this.gridColor,
-  });
+  })  : _gridPaint = Paint()
+          ..strokeWidth = 1
+          ..color = gridColor,
+        _linePaint = Paint()
+          ..strokeWidth = 2.4
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = lineColor,
+        _fillPaint = Paint()..style = PaintingStyle.fill;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -826,7 +836,6 @@ class _LiveWaveformPainter extends CustomPainter {
     const padY = 12.0;
     final usableH = size.height - padY * 2;
 
-    _gridPaint.color = gridColor;
     for (final refBpm in const [60, 100, 140]) {
       final y = size.height - padY - ((refBpm - 50) / 130.0) * usableH;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), _gridPaint);
@@ -855,12 +864,12 @@ class _LiveWaveformPainter extends CustomPainter {
       end: Alignment.bottomCenter,
     ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawPath(fillPath, _fillPaint);
-
-    _linePaint.color = lineColor;
     canvas.drawPath(path, _linePaint);
   }
 
   @override
   bool shouldRepaint(covariant _LiveWaveformPainter oldDelegate) =>
-      oldDelegate.samples != samples || oldDelegate.lineColor != lineColor;
+      oldDelegate.samples != samples ||
+      oldDelegate.lineColor != lineColor ||
+      oldDelegate.gridColor != gridColor;
 }

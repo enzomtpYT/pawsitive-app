@@ -28,6 +28,7 @@ class E2eeService {
   bool get isUnlocked => _dek != null;
 
   /// Call at app startup to restore local unlocked DEK if available.
+  /// Native Android/iOS crypto acceleration is auto-registered via `cryptography_flutter`.
   Future<VaultStatus> boot() async {
     try {
       final prefs = await SharedPreferences.getInstance();

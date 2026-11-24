@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -111,7 +112,7 @@ class BackupService {
       });
     }
 
-    return const JsonEncoder.withIndent('  ').convert(exportList);
+    return Isolate.run(() => const JsonEncoder.withIndent('  ').convert(exportList));
   }
 
   /// Exports backup to an actual JSON file saved on disk (Downloads or App Documents)
@@ -152,7 +153,7 @@ class BackupService {
     String jsonContent, {
     void Function(int current, int total)? onProgress,
   }) async {
-    final decoded = jsonDecode(jsonContent);
+    final decoded = await Isolate.run(() => jsonDecode(jsonContent));
     if (decoded is! List) {
       throw const FormatException('Invalid backup format: expected JSON array of day entries');
     }
