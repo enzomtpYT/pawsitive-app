@@ -34,6 +34,7 @@ class ReminderService {
   static const String _channelName = 'Daily Reminders';
   static const String _channelDescription =
       'Reminders to log your daily mood and habits';
+  static const String _iosCategoryId = 'pawsitive_mood_reminder';
   static const String payloadOpenToday = 'open_today';
   static const String payloadDatePrefix = 'open_date:';
   static const String payloadTimePrefix = 'open_time:';
@@ -47,11 +48,30 @@ class ReminderService {
     AndroidNotificationAction('quick_mood_5', '5', showsUserInterface: false, cancelNotification: true),
   ];
 
+  static final List<DarwinNotificationCategory> _iosNotificationCategories = [
+    DarwinNotificationCategory(
+      _iosCategoryId,
+      actions: <DarwinNotificationAction>[
+        DarwinNotificationAction.plain('quick_mood_1', '1 · Awful'),
+        DarwinNotificationAction.plain('quick_mood_2', '2 · Bad'),
+        DarwinNotificationAction.plain('quick_mood_3', '3 · Meh'),
+        DarwinNotificationAction.plain('quick_mood_4', '4 · Good'),
+        DarwinNotificationAction.plain('quick_mood_5', '5 · Rad'),
+      ],
+    ),
+  ];
+
   /// Maximum number of individual per-date notifications scheduled ahead per reminder.
   /// Each carries its exact assigned `open_date:YYYY-MM-DD` payload so tapping
   /// after midnight (e.g. a 23:55 reminder tapped at 00:15) opens the exact day.
   static const int rollingHorizonDays = 30;
-  static const int _maxTotalScheduledAlarms = 240;
+  static const int _maxTotalScheduledAlarmsAndroid = 240;
+  static const int _maxTotalScheduledAlarmsIos = 60; // iOS UNUserNotificationCenter caps at 64
+
+  static int get _maxTotalScheduledAlarms =>
+      defaultTargetPlatform == TargetPlatform.iOS
+          ? _maxTotalScheduledAlarmsIos
+          : _maxTotalScheduledAlarmsAndroid;
 
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
@@ -268,8 +288,18 @@ class ReminderService {
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
-    const InitializationSettings initializationSettings =
-        InitializationSettings(android: initializationSettingsAndroid);
+    final DarwinInitializationSettings initializationSettingsDarwin =
+        DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+      notificationCategories: _iosNotificationCategories,
+    );
+
+    final InitializationSettings initializationSettings = InitializationSettings(
+      android: initializationSettingsAndroid,
+      iOS: initializationSettingsDarwin,
+    );
 
     await _notificationsPlugin.initialize(
       initializationSettings,
@@ -308,6 +338,21 @@ class ReminderService {
     if (androidImplementation != null) {
       final granted = await BiometricService.instance.runWithLockSuppressed(
         () => androidImplementation.requestNotificationsPermission(),
+      );
+      return granted ?? false;
+    }
+
+    final iosImplementation =
+        _notificationsPlugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+
+    if (iosImplementation != null) {
+      final granted = await BiometricService.instance.runWithLockSuppressed(
+        () => iosImplementation.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        ),
       );
       return granted ?? false;
     }
@@ -560,12 +605,18 @@ class ReminderService {
         icon: '@mipmap/ic_launcher',
         actions: quickMoodActions,
       );
+      const iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        categoryIdentifier: _iosCategoryId,
+      );
       await _notificationsPlugin.zonedSchedule(
         _streakNudgeNotificationId,
         'Protect your $currentStreak-day streak',
         'Take 5 seconds to log today\'s mood before midnight.',
         nudgeTime,
-        const NotificationDetails(android: androidDetails),
+        const NotificationDetails(android: androidDetails, iOS: iosDetails),
         androidScheduleMode: exactAllowed
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle,
@@ -649,7 +700,16 @@ class ReminderService {
         icon: '@mipmap/ic_launcher',
         actions: quickMoodActions,
       );
-      const notificationDetails = NotificationDetails(android: androidDetails);
+      const iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        categoryIdentifier: _iosCategoryId,
+      );
+      const notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: iosDetails,
+      );
 
       for (int slot = 0; slot < scheduledOccurrences.length; slot++) {
         final dt = scheduledOccurrences[slot];
@@ -707,7 +767,17 @@ class ReminderService {
       icon: '@mipmap/ic_launcher',
     );
 
-    const notificationDetails = NotificationDetails(android: androidDetails);
+    const iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      categoryIdentifier: _iosCategoryId,
+    );
+
+    const notificationDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
 
     await _notificationsPlugin.show(
       999999,

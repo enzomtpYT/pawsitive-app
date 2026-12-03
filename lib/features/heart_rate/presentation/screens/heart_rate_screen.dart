@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -769,21 +770,23 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          icon: _autoPairingWatch
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.watch_rounded, size: 18),
-                          label: const Text('Auto-Pair Connected Watch (Bluetooth)'),
-                          onPressed: _autoPairingWatch ? null : _handleAutoPairWatch,
+                      if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            icon: _autoPairingWatch
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.watch_rounded, size: 18),
+                            label: const Text('Auto-Pair Connected Watch (Bluetooth)'),
+                            onPressed: _autoPairingWatch ? null : _handleAutoPairWatch,
+                          ),
                         ),
-                      ),
+                      ],
                       if (_watchPairFeedback != null) ...[
                         const SizedBox(height: 10),
                         Container(

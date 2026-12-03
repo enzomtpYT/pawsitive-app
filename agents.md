@@ -199,3 +199,17 @@ Full guide: [`emulator/README.md`](emulator/README.md).
    Windows PowerShell 5.1 reads BOM-less files as ANSI, turning UTF-8 punctuation
    into stray quote characters that break parsing. Verify with the 5.1 parser
    (`powershell`, not just `pwsh`) after editing.
+
+---
+
+## 11. iOS Parity & GitHub Actions Release Pipeline
+
+- **Bundle Identity & Minimum Target**: `ios/` uses `PRODUCT_BUNDLE_IDENTIFIER = com.enzomtp.pawsitive` and `IPHONEOS_DEPLOYMENT_TARGET = 15.0`.
+- **1:1 Native Swift Bridges**: All 7 Android `MethodChannel`s (`security`, `files`, `ble`, `health_connect` via Apple HealthKit, `audio` via `AVFoundation` + `Speech`, `widgets` via `WidgetKit` + quick actions, and `wear` no-op) are implemented directly in `ios/Runner/AppDelegate.swift` and `ios/Runner/SceneDelegate.swift` so edits on non-macOS hosts never corrupt `Runner.xcodeproj/project.pbxproj`.
+- **HealthKit Entitlement Handling**: `ios/Runner/Runner.entitlements` declares `com.apple.developer.healthkit`, but is NOT wired into `project.pbxproj` by default so unsigned sideload `.ipa` builds install cleanly on free Apple IDs (AltStore / SideStore / Sideloadly / TrollStore). Signed Apple Developer CI builds automatically append `CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements` to `ios/Flutter/Release.xcconfig`.
+- **Tag-Triggered Release Workflow (`.github/workflows/release.yml`)**:
+  - Fires on `git tag vX.Y.Z && git push --tags` (and manual `workflow_dispatch`).
+  - Parallel 6-variant Android matrix (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `universal`, `playstore.aab`, `debug`) + parallel `macos-latest` iOS `.ipa` build + unified `SHA256SUMS.txt` GitHub Release.
+  - Optional GitHub Secrets:
+    - Android signing: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (falls back to an ephemeral release keystore if unset; configure the same keystore used by `WatchApp/` to preserve Wear OS Bluetooth Data Layer sync).
+    - iOS signing: `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64`, `IOS_EXPORT_OPTIONS_PLIST_BASE64` (falls back to an unsigned sideloadable `.ipa` if unset).

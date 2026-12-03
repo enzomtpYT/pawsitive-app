@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Pawsitive</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Pawsitive</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.enzomtp.pawsitive</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pawsitive</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Pawsitive uses Bluetooth to stream live heart rate and HRV data from compatible BLE monitors.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Pawsitive uses Bluetooth to connect to compatible BLE heart rate sensors.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Pawsitive uses the camera so you can attach photo memories to your daily mood entries.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pawsitive uses Face ID to unlock your private mood journal and protect sensitive entries.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Pawsitive optionally imports your sleep, steps, active energy, resting heart rate, and HRV from Apple Health to correlate wellness with your mood.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Pawsitive uses the microphone to record encrypted voice memos and dictate journal notes.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Pawsitive accesses your photo library when you choose photo memories to attach to diary entries.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Pawsitive uses on-device speech recognition to dictate your daily journal notes.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>plus.circle</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Record how you feel today</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Log Today's Mood</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.enzomtp.pawsitive.SHORTCUT_LOG_MOOD</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>mic.fill</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Start a quick voice note</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Voice Memo</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.enzomtp.pawsitive.SHORTCUT_VOICE_MEMO</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>heart.fill</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Open live BLE heart rate monitor</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Live Heart Rate</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.enzomtp.pawsitive.SHORTCUT_LIVE_HR</string>
+		</dict>
+	</array>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+		<string>fetch</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
+	<false/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

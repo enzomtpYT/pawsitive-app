@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/crypto/e2ee_service.dart';
 import '../../../../core/health/health_connect_service.dart';
@@ -159,6 +160,9 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
+  bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
+  String get _healthPlatformName => _isIos ? 'Apple Health' : 'Health Connect';
+
   Future<void> _toggleBlockScreenshots(bool enable) async {
     await _biometricService.setScreenshotBlockingEnabled(enable);
     if (mounted) {
@@ -167,8 +171,12 @@ class _SettingsScreenState extends State<SettingsScreen>
         SnackBar(
           content: Text(
             enable
-                ? 'Screenshots & screen capture blocked'
-                : 'Screenshots allowed in Pawsitive',
+                ? (_isIos
+                    ? 'Privacy screen enabled for App Switcher & screen recording'
+                    : 'Screenshots & screen capture blocked')
+                : (_isIos
+                    ? 'Privacy screen disabled'
+                    : 'Screenshots allowed in Pawsitive'),
           ),
         ),
       );
@@ -185,7 +193,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               content: Text(
                 avail == HealthConnectAvailability.updateRequired
                     ? 'Please install or update Android Health Connect first.'
-                    : 'Health Connect is not available on this device.',
+                    : '$_healthPlatformName is not available on this device.',
               ),
             ),
           );
@@ -196,8 +204,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (!granted) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Health Connect read permissions were not granted.'),
+            SnackBar(
+              content: Text('$_healthPlatformName read permissions were not granted.'),
             ),
           );
         }
@@ -211,7 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (mounted) {
         setState(() => _healthConnectEnabled = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Health Connect auto-import disabled')),
+          SnackBar(content: Text('$_healthPlatformName auto-import disabled')),
         );
       }
     }
@@ -235,8 +243,8 @@ class _SettingsScreenState extends State<SettingsScreen>
           SnackBar(
             content: Text(
               result.daysWithData > 0
-                  ? 'Imported ${result.daysWithData} day(s) from Health Connect (${result.entriesUpdated} entry updated)'
-                  : 'No Health Connect sleep, step, or HRV records found in the last 7 days.',
+                  ? 'Imported ${result.daysWithData} day(s) from $_healthPlatformName (${result.entriesUpdated} entry updated)'
+                  : 'No $_healthPlatformName sleep, step, or HRV records found in the last 7 days.',
             ),
           ),
         );
@@ -245,7 +253,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (mounted) {
         setState(() => _isImportingHealth = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to read Health Connect data.')),
+          SnackBar(content: Text('Failed to read $_healthPlatformName data.')),
         );
       }
     }
@@ -256,7 +264,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       return 'Health Connect update required';
     }
     if (_healthAvailability == HealthConnectAvailability.unavailable) {
-      return 'Sleep, steps, calories & HRV (Android Health Connect)';
+      return _isIos
+          ? 'Sleep, steps, calories & HRV (Apple Health)'
+          : 'Sleep, steps, calories & HRV (Android Health Connect)';
     }
     if (!_healthConnectEnabled) {
       return 'Opt-in import of sleep, steps, resting HR & HRV';
@@ -464,11 +474,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                       size: 20,
                     ),
                   ),
-                  title: const Text(
-                    'Block Screenshots',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  title: Text(
+                    _isIos ? 'Privacy Screen' : 'Block Screenshots',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  subtitle: const Text('Prevent screenshots & screen recording on this device'),
+                  subtitle: Text(
+                    _isIos
+                        ? 'Blur journal in App Switcher & during screen recording'
+                        : 'Prevent screenshots & screen recording on this device',
+                  ),
                   value: _blockScreenshotsEnabled,
                   onChanged: _toggleBlockScreenshots,
                 ),
@@ -496,9 +510,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                       size: 20,
                     ),
                   ),
-                  title: const Text(
-                    'Health Connect',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  title: Text(
+                    _healthPlatformName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(
                     _healthConnectSubtitle(),
