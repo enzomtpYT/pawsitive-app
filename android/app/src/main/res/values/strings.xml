@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_log_mood_short">Log Mood</string>
+    <string name="shortcut_log_mood_long">Log Today\'s Mood</string>
+    <string name="shortcut_voice_memo_short">Voice Memo</string>
+    <string name="shortcut_voice_memo_long">Record Voice Memo</string>
+    <string name="shortcut_live_hr_short">Live HR</string>
+    <string name="shortcut_live_hr_long">Live Heart Rate</string>
+    <string name="widget_today_label">Pawsitive Quick Mood</string>
+    <string name="widget_streak_label">Pawsitive Streak &amp; 7d Mood</string>
+    <string name="widget_hr_label">Pawsitive Live HR &amp; HRV</string>
+</resources>

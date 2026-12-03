@@ -30,13 +30,35 @@ class MoodPalette {
   final String name;
   final List<int> colorValues; // 5 ARGB color ints indexed 0 to 4 (scores 1 to 5)
   final bool isCustom;
+  final int updatedAt;
+  final bool isDeleted;
 
   const MoodPalette({
     required this.id,
     required this.name,
     required this.colorValues,
     this.isCustom = false,
+    this.updatedAt = 0,
+    this.isDeleted = false,
   });
+
+  MoodPalette copyWith({
+    String? id,
+    String? name,
+    List<int>? colorValues,
+    bool? isCustom,
+    int? updatedAt,
+    bool? isDeleted,
+  }) {
+    return MoodPalette(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      colorValues: colorValues ?? this.colorValues,
+      isCustom: isCustom ?? this.isCustom,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+    );
+  }
 
   int getColorValueForScore(int score) {
     if (score < 1 || score > 5) return 0xFFE0E0E0;
@@ -49,6 +71,8 @@ class MoodPalette {
       'name': name,
       'colors': colorValues,
       'isCustom': isCustom,
+      'updated_at': updatedAt,
+      'is_deleted': isDeleted,
     };
   }
 
@@ -59,6 +83,12 @@ class MoodPalette {
       name: map['name'] as String,
       colorValues: rawColors.map((c) => (c as num).toInt()).toList(),
       isCustom: (map['isCustom'] as bool?) ?? (map['is_custom'] as bool?) ?? true,
+      updatedAt: (map['updated_at'] as num?)?.toInt() ??
+          (map['updatedAt'] as num?)?.toInt() ??
+          0,
+      isDeleted: map['is_deleted'] == true ||
+          map['is_deleted'] == 1 ||
+          map['isDeleted'] == true,
     );
   }
 

@@ -31,6 +31,12 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
 
   Future<void> _startImport() async {
     try {
+      final length = await widget.file.length();
+      if (length > BackupService.maxImportFileBytes) {
+        throw const FormatException(
+          'Selected backup file is too large (maximum allowed size is 25 MB).',
+        );
+      }
       final content = await widget.file.readAsString();
       final count = await _backupService.importFromJson(
         content,

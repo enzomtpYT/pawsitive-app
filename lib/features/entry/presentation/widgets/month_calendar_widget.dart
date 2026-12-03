@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../domain/models/mood_score.dart';
 import '../../domain/models/day_entry.dart';
 import 'day_cell_widget.dart';
@@ -21,17 +22,22 @@ class MonthCalendarWidget extends StatelessWidget {
     required this.onNextMonth,
   });
 
-  static const List<String> _weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-  static const List<String> _monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
+  static List<String> _localizedWeekdayInitials() {
+    // 2024-01-01 is a Monday; iterate Mon..Sun using intl locale formatting
+    final fmt = DateFormat.E();
+    return List<String>.generate(7, (i) {
+      final label = fmt.format(DateTime(2024, 1, 1 + i));
+      return label.isNotEmpty ? label.substring(0, 1).toUpperCase() : '';
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final year = currentMonth.year;
     final month = currentMonth.month;
+    final weekdays = _localizedWeekdayInitials();
+    final monthLabel = DateFormat.MMMM().format(DateTime(year, month, 1));
 
     final firstDayOfMonth = DateTime(year, month, 1);
     final daysInMonth = DateTime(year, month + 1, 0).day;
@@ -60,12 +66,13 @@ class MonthCalendarWidget extends StatelessWidget {
             children: [
               IconButton.filledTonal(
                 icon: const Icon(Icons.chevron_left_rounded),
+                tooltip: 'Previous Month',
                 onPressed: onPrevMonth,
               ),
               Column(
                 children: [
                   Text(
-                    _monthNames[month - 1],
+                    monthLabel,
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       letterSpacing: -0.5,
@@ -81,18 +88,19 @@ class MonthCalendarWidget extends StatelessWidget {
               ),
               IconButton.filledTonal(
                 icon: const Icon(Icons.chevron_right_rounded),
+                tooltip: 'Next Month',
                 onPressed: onNextMonth,
               ),
             ],
           ),
         ),
 
-        // Weekday Legend Row (M, T, W, T, F, S, S)
+        // Weekday Legend Row
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: _weekdays.map((w) {
+            children: weekdays.map((w) {
               return Expanded(
                 child: Center(
                   child: Text(

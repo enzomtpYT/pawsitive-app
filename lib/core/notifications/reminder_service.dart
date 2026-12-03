@@ -7,8 +7,18 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
+import '../../features/entry/domain/models/day_entry.dart';
 import '../../features/reminders/domain/models/reminder.dart';
+import '../database/local_database.dart';
 import '../security/biometric_service.dart';
+
+/// Top-level background entry point for inline notification mood quick-log actions.
+@pragma('vm:entry-point')
+Future<void> pawsitiveNotificationBackgroundHandler(
+  NotificationResponse response,
+) async {
+  await ReminderService.handleQuickMoodActionResponse(response);
+}
 
 class ReminderService {
   static final ReminderService instance = ReminderService._internal();
@@ -18,6 +28,8 @@ class ReminderService {
   static const String _prefsKey = 'pawsitive_daily_reminders';
   static const String _initializedKey = 'pawsitive_reminders_initialized';
   static const String _lastRescheduleDateKey = 'pawsitive_reminders_last_reschedule_date';
+  static const String _streakNudgePrefKey = 'pawsitive_streak_nudge_enabled';
+  static const int _streakNudgeNotificationId = 999888;
   static const String _channelId = 'pawsitive_daily_reminders';
   static const String _channelName = 'Daily Reminders';
   static const String _channelDescription =
@@ -25,6 +37,15 @@ class ReminderService {
   static const String payloadOpenToday = 'open_today';
   static const String payloadDatePrefix = 'open_date:';
   static const String payloadTimePrefix = 'open_time:';
+  static const String quickMoodActionPrefix = 'quick_mood_';
+
+  static const List<AndroidNotificationAction> quickMoodActions = [
+    AndroidNotificationAction('quick_mood_1', '1', showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_2', '2', showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_3', '3', showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_4', '4', showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_5', '5', showsUserInterface: false, cancelNotification: true),
+  ];
 
   /// Maximum number of individual per-date notifications scheduled ahead per reminder.
   /// Each carries its exact assigned `open_date:YYYY-MM-DD` payload so tapping
@@ -37,7 +58,108 @@ class ReminderService {
 
   VoidCallback? onOpenTodayRequested;
   ValueChanged<DateTime>? onOpenDateRequested;
+  VoidCallback? onQuickMoodLogged;
   bool _isInitialized = false;
+
+  /// Parses an inline notification action ID (`quick_mood_1`..`quick_mood_5`) into score 1..5.
+  static int? parseQuickMoodActionId(String? actionId) {
+    if (actionId == null || !actionId.startsWith(quickMoodActionPrefix)) return null;
+    final parsed = int.tryParse(actionId.substring(quickMoodActionPrefix.length));
+    if (parsed == null || parsed < 1 || parsed > 5) return null;
+    return parsed;
+  }
+
+  /// Logs a mood check-in directly from a notification action button into SQLite.
+  static Future<DayEntry?> handleQuickMoodActionResponse(
+    NotificationResponse response, {
+    LocalDatabase? db,
+    DateTime? now,
+  }) async {
+    final score = parseQuickMoodActionId(response.actionId);
+    if (score == null) return null;
+
+    final refNow = now ?? DateTime.now();
+    final targetDate = resolveTargetDateFromPayload(response.payload, now: refNow) ??
+        DateTime(refNow.year, refNow.month, refNow.day);
+    final dateKey = formatDateKey(targetDate);
+    final nowMs = refNow.toUtc().millisecondsSinceEpoch;
+    final database = db ?? LocalDatabase.instance;
+
+    final existing = await database.getEntryByDate(dateKey);
+    final DayEntry updated;
+    if (existing != null && !existing.isDeleted) {
+      final paddedTs = [
+        ...existing.scoreTimestamps,
+        if (existing.scoreTimestamps.length < existing.scores.length)
+          ...List<int>.filled(
+            existing.scores.length - existing.scoreTimestamps.length,
+            0,
+          ),
+        nowMs,
+      ];
+      updated = existing.copyWith(
+        score: score,
+        scores: [...existing.scores, score],
+        scoreTimestamps: paddedTs,
+        isSynced: false,
+        updatedAt: nowMs,
+      );
+    } else {
+      updated = DayEntry(
+        date: dateKey,
+        score: score,
+        scores: [score],
+        scoreTimestamps: [nowMs],
+        paletteId: 'classic',
+        isSynced: false,
+        createdAt: nowMs,
+        updatedAt: nowMs,
+      );
+    }
+    await database.upsertEntry(updated);
+    await instance.onEntryLoggedForDate(dateKey);
+    instance.onQuickMoodLogged?.call();
+    return updated;
+  }
+
+  /// Pure helper computing which calendar dates should be scheduled for [reminder]
+  /// over [horizonDays], enforcing `reminder.days` (ISO 1..7) and `reminder.skipIfLogged`.
+  static List<DateTime> computeScheduledDates(
+    Reminder reminder, {
+    required DateTime now,
+    int horizonDays = rollingHorizonDays,
+    bool todayAlreadyLogged = false,
+  }) {
+    if (!reminder.isEnabled || reminder.isDeleted) return const [];
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime start = DateTime(now.year, now.month, now.day, reminder.hour, reminder.minute);
+    if (start.isBefore(now)) {
+      start = start.add(const Duration(days: 1));
+    }
+
+    final result = <DateTime>[];
+    final clamped = horizonDays.clamp(1, rollingHorizonDays);
+    for (int offset = 0; offset < clamped; offset++) {
+      final candidate = DateTime(
+        start.year,
+        start.month,
+        start.day + offset,
+        reminder.hour,
+        reminder.minute,
+      );
+      if (!reminder.isScheduledForWeekday(candidate.weekday)) {
+        continue;
+      }
+      final isToday = candidate.year == today.year &&
+          candidate.month == today.month &&
+          candidate.day == today.day;
+      if (isToday && reminder.skipIfLogged && todayAlreadyLogged) {
+        continue;
+      }
+      result.add(candidate);
+    }
+    return result;
+  }
 
   /// Formats a local calendar date as `YYYY-MM-DD`.
   static String formatDateKey(DateTime dt) =>
@@ -118,12 +240,16 @@ class ReminderService {
   Future<void> initialize({
     VoidCallback? onOpenToday,
     ValueChanged<DateTime>? onOpenDate,
+    VoidCallback? onQuickMoodLoggedCallback,
   }) async {
     if (onOpenToday != null) {
       onOpenTodayRequested = onOpenToday;
     }
     if (onOpenDate != null) {
       onOpenDateRequested = onOpenDate;
+    }
+    if (onQuickMoodLoggedCallback != null) {
+      onQuickMoodLogged = onQuickMoodLoggedCallback;
     }
 
     if (_isInitialized) return;
@@ -148,8 +274,14 @@ class ReminderService {
     await _notificationsPlugin.initialize(
       initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
-        _dispatchNotificationTap(response.payload);
+        if (parseQuickMoodActionId(response.actionId) != null) {
+          handleQuickMoodActionResponse(response);
+        } else {
+          _dispatchNotificationTap(response.payload);
+        }
       },
+      onDidReceiveBackgroundNotificationResponse:
+          pawsitiveNotificationBackgroundHandler,
     );
 
     // Check if app was launched by tapping a notification
@@ -236,7 +368,7 @@ class ReminderService {
     }
   }
 
-  Future<List<Reminder>> getReminders() async {
+  Future<List<Reminder>> getRemindersIncludingDeleted() async {
     final prefs = await SharedPreferences.getInstance();
     final String? rawJson = prefs.getString(_prefsKey);
     if (rawJson == null || rawJson.isEmpty) {
@@ -270,32 +402,45 @@ class ReminderService {
     }
   }
 
+  Future<List<Reminder>> getReminders() async {
+    final all = await getRemindersIncludingDeleted();
+    return all.where((r) => !r.isDeleted).toList();
+  }
+
   Future<void> saveReminder(Reminder reminder) async {
-    final reminders = await getReminders();
-    final index = reminders.indexWhere((r) => r.id == reminder.id);
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final stamped = reminder.copyWith(updatedAt: nowUtc, isDeleted: false);
+    final reminders = await getRemindersIncludingDeleted();
+    final index = reminders.indexWhere((r) => r.id == stamped.id);
 
     if (index >= 0) {
-      reminders[index] = reminder;
+      reminders[index] = stamped;
     } else {
-      reminders.add(reminder);
+      reminders.add(stamped);
     }
 
     await _persistReminders(reminders);
+    await LocalDatabase.markTaxonomyDirty();
 
-    if (reminder.isEnabled) {
-      await _scheduleNotification(reminder);
+    if (stamped.isEnabled) {
+      await _scheduleNotification(stamped);
     } else {
-      await _cancelReminderSlots(reminder);
+      await _cancelReminderSlots(stamped);
     }
   }
 
   Future<void> toggleReminder(String id, bool enabled) async {
-    final reminders = await getReminders();
-    final index = reminders.indexWhere((r) => r.id == id);
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final reminders = await getRemindersIncludingDeleted();
+    final index = reminders.indexWhere((r) => r.id == id && !r.isDeleted);
     if (index >= 0) {
-      final updated = reminders[index].copyWith(isEnabled: enabled);
+      final updated = reminders[index].copyWith(
+        isEnabled: enabled,
+        updatedAt: nowUtc,
+      );
       reminders[index] = updated;
       await _persistReminders(reminders);
+      await LocalDatabase.markTaxonomyDirty();
 
       if (enabled) {
         await _scheduleNotification(updated);
@@ -306,12 +451,19 @@ class ReminderService {
   }
 
   Future<void> deleteReminder(String id) async {
-    final reminders = await getReminders();
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final reminders = await getRemindersIncludingDeleted();
     final index = reminders.indexWhere((r) => r.id == id);
     if (index >= 0) {
-      final toDelete = reminders.removeAt(index);
+      final existing = reminders[index];
+      reminders[index] = existing.copyWith(
+        isEnabled: false,
+        isDeleted: true,
+        updatedAt: nowUtc,
+      );
       await _persistReminders(reminders);
-      await _cancelReminderSlots(toDelete);
+      await LocalDatabase.markTaxonomyDirty();
+      await _cancelReminderSlots(existing);
     }
   }
 
@@ -354,34 +506,113 @@ class ReminderService {
     );
   }
 
-  tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
-    tz.Location location;
-    try {
-      location = tz.local;
-    } catch (_) {
-      tz.initializeTimeZones();
-      location = tz.local;
-    }
-    final tz.TZDateTime now = tz.TZDateTime.now(location);
-    tz.TZDateTime scheduledDate = tz.TZDateTime(
-      location,
-      now.year,
-      now.month,
-      now.day,
-      hour,
-      minute,
-    );
+  Future<bool> isStreakNudgeEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_streakNudgePrefKey) ?? false;
+  }
 
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
+  Future<void> setStreakNudgeEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_streakNudgePrefKey, enabled);
+    if (!enabled) {
+      try {
+        await _notificationsPlugin.cancel(_streakNudgeNotificationId);
+      } catch (_) {
+        // Ignored on unsupported platforms
+      }
     }
-    return scheduledDate;
+  }
+
+  /// Schedules a gentle 21:30 streak-at-risk nudge if enabled, user has an active streak >= 2,
+  /// and today has not been logged yet. Cancels the nudge immediately if today is already logged.
+  Future<void> syncStreakAtRiskNudge({
+    required int currentStreak,
+    required bool todayLogged,
+    DateTime? now,
+  }) async {
+    try {
+      await _notificationsPlugin.cancel(_streakNudgeNotificationId);
+    } catch (_) {
+      // Ignored in tests
+    }
+    if (todayLogged || currentStreak < 2) return;
+    if (!(await isStreakNudgeEnabled())) return;
+
+    try {
+      tz.Location location;
+      try {
+        location = tz.local;
+      } catch (_) {
+        tz.initializeTimeZones();
+        location = tz.local;
+      }
+      final ref = now ?? DateTime.now();
+      final nudgeTime = tz.TZDateTime(location, ref.year, ref.month, ref.day, 21, 30);
+      if (nudgeTime.isBefore(tz.TZDateTime.now(location))) return;
+
+      final exactAllowed = await canScheduleExactAlarms();
+      const androidDetails = AndroidNotificationDetails(
+        _channelId,
+        _channelName,
+        channelDescription: _channelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+        actions: quickMoodActions,
+      );
+      await _notificationsPlugin.zonedSchedule(
+        _streakNudgeNotificationId,
+        'Protect your $currentStreak-day streak',
+        'Take 5 seconds to log today\'s mood before midnight.',
+        nudgeTime,
+        const NotificationDetails(android: androidDetails),
+        androidScheduleMode: exactAllowed
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: buildDatePayload(DateTime(ref.year, ref.month, ref.day)),
+      );
+    } catch (_) {
+      // Best-effort scheduling
+    }
+  }
+
+  /// Called whenever an entry is saved for [isoDate]: cancels today's pending
+  /// notifications for any `skipIfLogged` reminders (and cancels today's streak nudge).
+  Future<void> onEntryLoggedForDate(String isoDate) async {
+    final todayKey = formatDateKey(DateTime.now());
+    if (isoDate != todayKey) return;
+
+    try {
+      await _notificationsPlugin.cancel(_streakNudgeNotificationId);
+    } catch (_) {
+      // Ignored in tests
+    }
+
+    final reminders = await getReminders();
+    for (final r in reminders) {
+      if (r.isEnabled && r.skipIfLogged) {
+        await _scheduleNotification(r, todayLoggedOverride: true);
+      }
+    }
+  }
+
+  Future<bool> _isTodayLogged() async {
+    try {
+      final todayKey = formatDateKey(DateTime.now());
+      final existing = await LocalDatabase.instance.getEntryByDate(todayKey);
+      return existing != null && !existing.isDeleted;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _scheduleNotification(
     Reminder reminder, {
     bool? exactAllowedOverride,
     int? horizonDays,
+    bool? todayLoggedOverride,
   }) async {
     try {
       await _cancelReminderSlots(reminder);
@@ -391,8 +622,23 @@ class ReminderService {
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle;
       final daysToSchedule = (horizonDays ?? rollingHorizonDays).clamp(1, rollingHorizonDays);
+      final todayLogged = todayLoggedOverride ??
+          (reminder.skipIfLogged ? await _isTodayLogged() : false);
 
-      final firstOccurrence = _nextInstanceOfTime(reminder.hour, reminder.minute);
+      tz.Location location;
+      try {
+        location = tz.local;
+      } catch (_) {
+        tz.initializeTimeZones();
+        location = tz.local;
+      }
+      final nowLocal = DateTime.now();
+      final scheduledOccurrences = computeScheduledDates(
+        reminder,
+        now: nowLocal,
+        horizonDays: daysToSchedule,
+        todayAlreadyLogged: todayLogged,
+      );
 
       const androidDetails = AndroidNotificationDetails(
         _channelId,
@@ -401,28 +647,24 @@ class ReminderService {
         importance: Importance.high,
         priority: Priority.high,
         icon: '@mipmap/ic_launcher',
+        actions: quickMoodActions,
       );
       const notificationDetails = NotificationDetails(android: androidDetails);
 
-      // Schedule rolling per-date exact alarms with `open_date:YYYY-MM-DD` payloads.
-      // Refreshing on app launch & daily resume keeps the window topped up with zero duplicates.
-      for (int offset = 0; offset < daysToSchedule; offset++) {
+      for (int slot = 0; slot < scheduledOccurrences.length; slot++) {
+        final dt = scheduledOccurrences[slot];
         final scheduledDate = tz.TZDateTime(
-          firstOccurrence.location,
-          firstOccurrence.year,
-          firstOccurrence.month,
-          firstOccurrence.day + offset,
-          reminder.hour,
-          reminder.minute,
+          location,
+          dt.year,
+          dt.month,
+          dt.day,
+          dt.hour,
+          dt.minute,
         );
-        final assignedDay = DateTime(
-          scheduledDate.year,
-          scheduledDate.month,
-          scheduledDate.day,
-        );
+        final assignedDay = DateTime(dt.year, dt.month, dt.day);
 
         await _notificationsPlugin.zonedSchedule(
-          occurrenceNotificationId(reminder, offset),
+          occurrenceNotificationId(reminder, slot),
           'Pawsitive',
           reminder.effectiveMessage,
           scheduledDate,
@@ -478,30 +720,27 @@ class ReminderService {
 
   Future<void> applyRemoteReminders(List<Map<String, dynamic>> remoteReminders) async {
     if (remoteReminders.isEmpty) return;
-    final current = await getReminders();
+    final current = await getRemindersIncludingDeleted();
     final Map<String, Reminder> reminderMap = {for (final r in current) r.id: r};
 
     for (final raw in remoteReminders) {
       final id = raw['id']?.toString() ?? '';
       if (id.isEmpty) continue;
-      final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
-      if (isDeleted) {
-        final removed = reminderMap.remove(id);
-        if (removed != null) {
-          await _cancelReminderSlots(removed);
-        }
+      final rawMsg = raw['message']?.toString() ?? '';
+      if (rawMsg.startsWith('pawenc1:')) {
+        continue; // Refuse to overwrite local reminder with ciphertext envelope
+      }
+      final incoming = Reminder.fromJson(raw);
+      final existing = reminderMap[id];
+      if (existing != null && incoming.updatedAt < existing.updatedAt) {
+        continue; // Preserve newer local mutation or tombstone (LWW)
+      }
+
+      reminderMap[id] = incoming;
+      if (incoming.isDeleted || !incoming.isEnabled) {
+        await _cancelReminderSlots(incoming);
       } else {
-        final rawMsg = raw['message']?.toString() ?? '';
-        if (rawMsg.startsWith('pawenc1:')) {
-          continue; // Refuse to overwrite local reminder with ciphertext envelope
-        }
-        final reminder = Reminder.fromJson(raw);
-        reminderMap[id] = reminder;
-        if (reminder.isEnabled) {
-          await _scheduleNotification(reminder);
-        } else {
-          await _cancelReminderSlots(reminder);
-        }
+        await _scheduleNotification(incoming);
       }
     }
 

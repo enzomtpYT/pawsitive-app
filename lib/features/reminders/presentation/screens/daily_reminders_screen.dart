@@ -19,6 +19,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
   List<Reminder> _reminders = [];
   bool _isLoading = true;
   bool? _canScheduleExact;
+  bool _streakNudgeEnabled = false;
 
   @override
   void initState() {
@@ -81,9 +82,11 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
 
   Future<void> _loadReminders() async {
     final list = await _reminderService.getReminders();
+    final streakNudge = await _reminderService.isStreakNudgeEnabled();
     if (mounted) {
       setState(() {
         _reminders = list;
+        _streakNudgeEnabled = streakNudge;
         _isLoading = false;
       });
     }
@@ -313,6 +316,35 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(
+                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: SwitchListTile(
+                    secondary: Icon(
+                      Icons.local_fire_department_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'Evening Streak-at-Risk Nudge',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                    ),
+                    subtitle: const Text(
+                      'Gentle 9:30 PM reminder if your active streak has no check-in yet',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: _streakNudgeEnabled,
+                    onChanged: (val) async {
+                      await _reminderService.setStreakNudgeEnabled(val);
+                      if (mounted) setState(() => _streakNudgeEnabled = val);
+                    },
+                  ),
+                ),
                 const SizedBox(height: 16),
 
                 // Reminders list
@@ -405,7 +437,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                             ),
                                           ),
                                           const SizedBox(width: 8),
-                                          Container(
+                                           Container(
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 8, vertical: 2),
                                             decoration: BoxDecoration(
@@ -415,7 +447,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                                   BorderRadius.circular(8),
                                             ),
                                             child: Text(
-                                              'Daily',
+                                              reminder.daysLabel,
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w600,
@@ -424,6 +456,28 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                               ),
                                             ),
                                           ),
+                                          if (reminder.skipIfLogged) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                  horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: theme.colorScheme
+                                                    .tertiaryContainer,
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                'Smart Skip',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: theme.colorScheme
+                                                      .onTertiaryContainer,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                       const SizedBox(height: 4),

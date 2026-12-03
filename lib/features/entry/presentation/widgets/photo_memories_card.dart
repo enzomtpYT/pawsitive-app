@@ -1,10 +1,15 @@
+import 'dart:collection';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import '../../../../core/crypto/e2ee_service.dart';
 import '../../../../core/network/sync_service.dart';
 import '../../../../core/security/biometric_service.dart';
+import '../../../../core/security/media_path_guard.dart';
 
 class PhotoMemoriesCard extends StatelessWidget {
   final List<String> images;
@@ -127,12 +132,35 @@ class PhotoMemoriesCard extends StatelessWidget {
   void _removePhoto(int index) {
     final updated = List<String>.from(images);
     final removedPath = updated.removeAt(index);
-    try {
-      final f = File(removedPath);
-      if (f.existsSync()) {
-        f.deleteSync();
+    PhotoMemoryImage.evictFromCache(removedPath);
+    if (MediaPathGuard.isRemoteImageRef(removedPath)) {
+      // Sprint 3: Delete orphaned remote photo on server & purge local cached thumbnail
+      SyncService.instance.deleteRemotePhoto(removedPath);
+      final photoId = MediaPathGuard.extractValidatedPhotoId(removedPath);
+      if (photoId != null) {
+        MediaPathGuard.resolveEntryImagesDirPath().then((imgDirPath) {
+          if (imgDirPath == null) return;
+          final candidate = p.join(imgDirPath, '$photoId.jpg');
+          if (!MediaPathGuard.isPathWithinEntryImages(candidate, imgDirPath)) return;
+          try {
+            final f = File(candidate);
+            if (f.existsSync()) f.deleteSync();
+          } catch (_) {}
+        });
       }
-    } catch (_) {}
+    } else {
+      // C9: Only delete files strictly confined inside `<appDocs>/entry_images/`
+      MediaPathGuard.resolveEntryImagesDirPath().then((imgDirPath) {
+        if (imgDirPath == null) return;
+        if (!MediaPathGuard.isPathWithinEntryImages(removedPath, imgDirPath)) return;
+        try {
+          final f = File(p.canonicalize(removedPath));
+          if (f.existsSync()) {
+            f.deleteSync();
+          }
+        } catch (_) {}
+      });
+    }
     onImagesChanged(updated);
   }
 
@@ -383,6 +411,7 @@ class PhotoMemoryImage extends StatefulWidget {
   final BoxFit fit;
   final Widget? errorWidget;
   final int? cacheWidth;
+  final http.Client? httpClient;
 
   const PhotoMemoryImage({
     super.key,
@@ -390,71 +419,178 @@ class PhotoMemoryImage extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.errorWidget,
     this.cacheWidth,
+    this.httpClient,
   });
+
+  static final LinkedHashMap<String, Uint8List> _memoryCache =
+      LinkedHashMap<String, Uint8List>();
+  static const int _maxMemoryCacheEntries = 40;
+  static bool _vaultListenerAttached = false;
+
+  static void _ensureVaultCacheInvalidation() {
+    if (_vaultListenerAttached) return;
+    _vaultListenerAttached = true;
+    E2eeService.instance.statusNotifier.addListener(() {
+      if (E2eeService.instance.status != VaultStatus.unlocked) {
+        _memoryCache.clear();
+      }
+    });
+  }
+
+  static void clearMemoryCache() {
+    _memoryCache.clear();
+  }
+
+  static void evictFromCache(String imgPath) {
+    _memoryCache.remove(imgPath.trim());
+  }
+
+  static void _putCache(String key, Uint8List bytes) {
+    _memoryCache.remove(key);
+    _memoryCache[key] = bytes;
+    while (_memoryCache.length > _maxMemoryCacheEntries) {
+      _memoryCache.remove(_memoryCache.keys.first);
+    }
+  }
 
   @override
   State<PhotoMemoryImage> createState() => _PhotoMemoryImageState();
 }
 
 class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
-  Future<Map<String, String?>>? _resolutionFuture;
+  Future<Uint8List?>? _bytesFuture;
 
-  bool get _isRemote =>
-      widget.imgPath.startsWith('/api/') ||
-      widget.imgPath.startsWith('http://') ||
-      widget.imgPath.startsWith('https://');
+  bool get _isRemote => MediaPathGuard.isRemoteImageRef(widget.imgPath);
 
   @override
   void initState() {
     super.initState();
-    _resolutionFuture = _resolvePhotoInfo();
+    PhotoMemoryImage._ensureVaultCacheInvalidation();
+    E2eeService.instance.statusNotifier.addListener(_onVaultStatusChanged);
+    _bytesFuture = _resolvePhotoBytes();
+  }
+
+  @override
+  void dispose() {
+    E2eeService.instance.statusNotifier.removeListener(_onVaultStatusChanged);
+    super.dispose();
+  }
+
+  void _onVaultStatusChanged() {
+    if (!mounted) return;
+    setState(() {
+      _bytesFuture = _resolvePhotoBytes();
+    });
   }
 
   @override
   void didUpdateWidget(covariant PhotoMemoryImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imgPath != widget.imgPath) {
-      _resolutionFuture = _resolvePhotoInfo();
+      _bytesFuture = _resolvePhotoBytes();
     }
   }
 
-  Future<Map<String, String?>> _resolvePhotoInfo() async {
+  Future<Uint8List?> _resolvePhotoBytes() async {
+    final cacheKey = widget.imgPath.trim();
+    if (cacheKey.isEmpty) return null;
+
+    final cached = PhotoMemoryImage._memoryCache[cacheKey];
+    if (cached != null) return cached;
+
     if (!_isRemote) {
-      final exists = await File(widget.imgPath).exists();
-      return exists ? {'local_path': widget.imgPath} : {};
+      // C9: Strictly confine local file reads to `<appDocs>/entry_images/`
+      final imgDirPath = await MediaPathGuard.resolveEntryImagesDirPath();
+      if (imgDirPath == null ||
+          !MediaPathGuard.isPathWithinEntryImages(cacheKey, imgDirPath)) {
+        return null;
+      }
+      final file = File(p.canonicalize(cacheKey));
+      if (!await file.exists()) return null;
+      try {
+        final rawBytes = await file.readAsBytes();
+        final clearBytes = await E2eeService.instance.decryptPhotoBytes(rawBytes);
+        PhotoMemoryImage._putCache(cacheKey, clearBytes);
+        return clearBytes;
+      } catch (_) {
+        return null;
+      }
     }
 
-    final photoId = widget.imgPath.split('/').last.split('?').first;
-    try {
-      final appDir = await getApplicationDocumentsDirectory();
-      final localCandidate = p.join(appDir.path, 'entry_images', '$photoId.jpg');
-      if (await File(localCandidate).exists()) {
-        return {'local_path': localCandidate};
-      }
-    } catch (_) {}
+    // Remote photo: check validated local cache first
+    final photoId = MediaPathGuard.extractValidatedPhotoId(cacheKey);
+    if (photoId != null) {
+      try {
+        final imgDirPath = await MediaPathGuard.resolveEntryImagesDirPath();
+        if (imgDirPath != null) {
+          final localCandidate = p.join(imgDirPath, '$photoId.jpg');
+          if (MediaPathGuard.isPathWithinEntryImages(localCandidate, imgDirPath)) {
+            final localFile = File(localCandidate);
+            if (await localFile.exists()) {
+              final rawBytes = await localFile.readAsBytes();
+              final clearBytes = await E2eeService.instance.decryptPhotoBytes(rawBytes);
+              PhotoMemoryImage._putCache(cacheKey, clearBytes);
+              return clearBytes;
+            }
+          }
+        }
+      } catch (_) {}
+    }
 
+    // Fetch via Authorization: Bearer header (NEVER `?access_token=` in URL!)
     final baseUrl = await SyncService.instance.getBaseUrl();
-    final token = await SyncService.instance.getToken();
-    final rootUrl = baseUrl.endsWith('/api/v1')
-        ? baseUrl.substring(0, baseUrl.length - 7)
-        : baseUrl.endsWith('/api/v1/')
-            ? baseUrl.substring(0, baseUrl.length - 8)
-            : baseUrl;
-    final sep = widget.imgPath.contains('?') ? '&' : '?';
-    final tokenQuery = (token != null && token.isNotEmpty) ? '${sep}access_token=$token' : '';
-    final fullUrl = widget.imgPath.startsWith('http')
-        ? widget.imgPath
-        : '$rootUrl${widget.imgPath}$tokenQuery';
+    if (baseUrl.trim().isEmpty || !(await SyncService.instance.isBaseUrlAllowed(baseUrl))) {
+      return null;
+    }
+    if (!MediaPathGuard.isAllowedRemoteImageUrl(cacheKey, baseUrl)) {
+      return null;
+    }
 
-    return {'url': fullUrl};
+    final token = await SyncService.instance.getToken();
+    var rootUrl = baseUrl.trim();
+    while (rootUrl.endsWith('/')) {
+      rootUrl = rootUrl.substring(0, rootUrl.length - 1);
+    }
+    if (rootUrl.endsWith('/api/v1')) {
+      rootUrl = rootUrl.substring(0, rootUrl.length - 7);
+    }
+
+    final cleanedRef = MediaPathGuard.stripAccessTokenQuery(cacheKey);
+    final fullUrl = cleanedRef.startsWith('http://') || cleanedRef.startsWith('https://')
+        ? cleanedRef
+        : '$rootUrl$cleanedRef';
+
+    final client = widget.httpClient ?? http.Client();
+    try {
+      final res = await client.get(
+        Uri.parse(fullUrl),
+        headers: {
+          if (token != null && token.trim().isNotEmpty)
+            'Authorization': 'Bearer ${token.trim()}',
+        },
+      ).timeout(const Duration(seconds: 15));
+
+      if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+        final clearBytes = await E2eeService.instance.decryptPhotoBytes(res.bodyBytes);
+        PhotoMemoryImage._putCache(cacheKey, clearBytes);
+        return clearBytes;
+      }
+    } catch (_) {
+      return null;
+    } finally {
+      if (widget.httpClient == null) {
+        client.close();
+      }
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final effectiveCacheWidth = widget.cacheWidth;
 
-    return FutureBuilder<Map<String, String?>>(
-      future: _resolutionFuture,
+    return FutureBuilder<Uint8List?>(
+      future: _bytesFuture,
       builder: (ctx, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -462,30 +598,14 @@ class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
             child: const Center(child: Icon(Icons.photo_outlined)),
           );
         }
-        final data = snapshot.data;
-        final localPath = data?['local_path'];
-        if (localPath != null) {
-          return Image.file(
-            File(localPath),
+        final bytes = snapshot.data;
+        if (bytes != null && bytes.isNotEmpty) {
+          return Image.memory(
+            bytes,
             fit: widget.fit,
             cacheWidth: effectiveCacheWidth,
             errorBuilder: (_, __, ___) =>
                 widget.errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
-          );
-        }
-
-        final url = data?['url'];
-        if (url != null && url.isNotEmpty) {
-          return Image.network(
-            url,
-            fit: widget.fit,
-            cacheWidth: effectiveCacheWidth,
-            errorBuilder: (_, __, ___) =>
-                widget.errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
-            loadingBuilder: (ctx, child, progress) {
-              if (progress == null) return child;
-              return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-            },
           );
         }
 

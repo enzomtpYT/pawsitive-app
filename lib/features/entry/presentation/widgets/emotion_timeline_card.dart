@@ -6,20 +6,24 @@ import 'mood_icon.dart';
 
 class EmotionTimelineCard extends StatefulWidget {
   final List<int> scores;
+  final List<int> scoreTimestamps;
   final MoodPalette palette;
   final Function(int index, int newScore) onScoreChanged;
   final Function(int index) onScoreDeleted;
   final Function(int score) onAddScore;
   final Function(int oldIndex, int newIndex)? onReorder;
+  final Function(int index, int timestampMs)? onTimestampChanged;
 
   const EmotionTimelineCard({
     super.key,
     required this.scores,
+    this.scoreTimestamps = const [],
     required this.palette,
     required this.onScoreChanged,
     required this.onScoreDeleted,
     required this.onAddScore,
     this.onReorder,
+    this.onTimestampChanged,
   });
 
   @override
@@ -141,10 +145,42 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
     );
   }
 
+  String _formatCheckInTime(BuildContext context, int timestampMs) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(timestampMs).toLocal();
+    final tod = TimeOfDay(hour: dt.hour, minute: dt.minute);
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      tod,
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+  }
+
+  Future<void> _pickTimeForIndex(BuildContext context, int index, int? currentMs) async {
+    final base = currentMs != null
+        ? DateTime.fromMillisecondsSinceEpoch(currentMs).toLocal()
+        : DateTime.now();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: base.hour, minute: base.minute),
+    );
+    if (picked == null) return;
+    final updated = DateTime(
+      base.year,
+      base.month,
+      base.day,
+      picked.hour,
+      picked.minute,
+    ).toUtc().millisecondsSinceEpoch;
+    widget.onTimestampChanged?.call(index, updated);
+  }
+
   Widget _buildTimelineRow(BuildContext context, int index, int score, Key key) {
     final theme = Theme.of(context);
     final color = widget.palette.getColorForScore(score);
     final mood = MoodScore.fromValue(score);
+    final int? tsMs = index < widget.scoreTimestamps.length &&
+            widget.scoreTimestamps[index] > 0
+        ? widget.scoreTimestamps[index]
+        : null;
 
     return Container(
       key: key,
@@ -163,6 +199,39 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
               ),
             ),
           ),
+          if (tsMs != null || widget.onTimestampChanged != null)
+            InkWell(
+              onTap: widget.onTimestampChanged != null
+                  ? () => _pickTimeForIndex(context, index, tsMs)
+                  : null,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      tsMs != null ? _formatCheckInTime(context, tsMs) : 'Time',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const Spacer(),
 
           // Decrement button '—'

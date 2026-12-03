@@ -61,9 +61,11 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   void _showCreateCategoryDialog() {
     final nameController = TextEditingController();
     final unitController = TextEditingController();
+    final goalController = TextEditingController();
     CategoryType selectedType = CategoryType.tags;
+    String goalPeriod = 'daily';
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
@@ -109,6 +111,34 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                   ),
                 ),
               ],
+              if (selectedType == CategoryType.counter ||
+                  selectedType == CategoryType.duration) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: goalController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: selectedType == CategoryType.duration
+                        ? 'Goal Target in minutes (optional)'
+                        : 'Goal Target (optional)',
+                    hintText: selectedType == CategoryType.duration ? 'e.g. 30' : 'e.g. 8',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'daily', label: Text('Daily')),
+                    ButtonSegment(value: 'weekly', label: Text('Weekly')),
+                  ],
+                  selected: {goalPeriod},
+                  onSelectionChanged: (next) {
+                    if (next.isNotEmpty) {
+                      setDialogState(() => goalPeriod = next.first);
+                    }
+                  },
+                ),
+              ],
             ],
           ),
           actions: [
@@ -117,12 +147,20 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
               onPressed: () async {
                 final name = nameController.text.trim();
                 if (name.isNotEmpty) {
+                  final parsedGoal = double.tryParse(goalController.text.trim());
+                  final hasGoal = (selectedType == CategoryType.counter ||
+                          selectedType == CategoryType.duration) &&
+                      parsedGoal != null &&
+                      parsedGoal > 0;
                   final cat = CategoryItem(
                     name: name,
                     type: selectedType,
-                    unit: selectedType == CategoryType.counter && unitController.text.trim().isNotEmpty
+                    unit: selectedType == CategoryType.counter &&
+                            unitController.text.trim().isNotEmpty
                         ? unitController.text.trim()
                         : null,
+                    goalValue: hasGoal ? parsedGoal : null,
+                    goalPeriod: hasGoal ? goalPeriod : null,
                     sortOrder: _categories.length,
                   );
                   await _tagRepo.saveCategory(cat);
@@ -136,7 +174,144 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
           ],
         ),
       ),
+    ).whenComplete(() {
+      nameController.dispose();
+      unitController.dispose();
+      goalController.dispose();
+    });
+  }
+
+  void _showEditCategoryDialog(CategoryItem category) {
+    final nameController = TextEditingController(text: category.name);
+    final unitController = TextEditingController(text: category.unit ?? '');
+    final goalController = TextEditingController(
+      text: category.goalValue != null
+          ? (category.goalValue == category.goalValue!.roundToDouble()
+              ? category.goalValue!.toInt().toString()
+              : category.goalValue!.toString())
+          : '',
     );
+    String goalPeriod = category.goalPeriod == 'weekly' ? 'weekly' : 'daily';
+    final supportsGoal = category.type == CategoryType.counter ||
+        category.type == CategoryType.duration;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: const Text('Edit Category'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Category Name',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+              if (category.type == CategoryType.counter) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: unitController,
+                  decoration: InputDecoration(
+                    labelText: 'Unit (e.g. glasses, km, times)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ],
+              if (supportsGoal) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: goalController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: category.type == CategoryType.duration
+                        ? 'Goal Target in minutes (leave blank to clear)'
+                        : 'Goal Target (leave blank to clear)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'daily', label: Text('Daily')),
+                    ButtonSegment(value: 'weekly', label: Text('Weekly')),
+                  ],
+                  selected: {goalPeriod},
+                  onSelectionChanged: (next) {
+                    if (next.isNotEmpty) {
+                      setDialogState(() => goalPeriod = next.first);
+                    }
+                  },
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final newName = nameController.text.trim();
+                if (newName.isNotEmpty) {
+                  final parsedGoal = double.tryParse(goalController.text.trim());
+                  final hasGoal = supportsGoal && parsedGoal != null && parsedGoal > 0;
+                  await _tagRepo.renameCategory(
+                    category.id,
+                    newName,
+                    unit: category.type == CategoryType.counter
+                        ? unitController.text.trim()
+                        : null,
+                    goalValue: hasGoal ? parsedGoal : null,
+                    goalPeriod: hasGoal ? goalPeriod : null,
+                    updateGoal: supportsGoal,
+                  );
+                  await _loadData();
+                  widget.onModified?.call();
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      nameController.dispose();
+      unitController.dispose();
+      goalController.dispose();
+    });
+  }
+
+  Future<void> _confirmDeleteCategory(CategoryItem category) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete "${category.name}"?'),
+        content: const Text(
+          'This removes the category and its tag list from future logging. Existing journal entries keep their logged history.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton.tonal(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.errorContainer,
+              foregroundColor: Theme.of(ctx).colorScheme.onErrorContainer,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _tagRepo.deleteCategory(category.id);
+      await _loadData();
+      widget.onModified?.call();
+    }
   }
 
   void _showAddTagDialog(CategoryItem category) {
@@ -433,7 +608,9 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                         ),
                                       ),
                                     ),
-                                    if (category.type == CategoryType.counter && category.unit != null && category.unit!.trim().isNotEmpty) ...[
+                                    if (category.type == CategoryType.counter &&
+                                        category.unit != null &&
+                                        category.unit!.trim().isNotEmpty) ...[
                                       const SizedBox(width: 6),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -447,6 +624,24 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
                                             color: theme.colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    if (category.hasGoal) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.tertiaryContainer,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          'Goal: ${category.goalValue == category.goalValue!.roundToDouble() ? category.goalValue!.toInt() : category.goalValue}${category.type == CategoryType.duration ? 'm' : ''}/${category.goalPeriod == 'weekly' ? 'wk' : 'day'}',
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: theme.colorScheme.onTertiaryContainer,
                                           ),
                                         ),
                                       ),
@@ -492,16 +687,27 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                     ),
                                   PopupMenuButton<String>(
                                     icon: const Icon(Icons.more_vert_rounded, size: 18),
+                                    tooltip: 'Category options',
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                                     onSelected: (action) async {
-                                      if (action == 'delete') {
-                                        await _tagRepo.deleteCategory(category.id);
-                                        await _loadData();
-                                        widget.onModified?.call();
+                                      if (action == 'edit') {
+                                        _showEditCategoryDialog(category);
+                                      } else if (action == 'delete') {
+                                        await _confirmDeleteCategory(category);
                                       }
                                     },
                                     itemBuilder: (context) => [
+                                      const PopupMenuItem(
+                                        value: 'edit',
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.edit_outlined, size: 18),
+                                            SizedBox(width: 8),
+                                            Text('Edit category'),
+                                          ],
+                                        ),
+                                      ),
                                       const PopupMenuItem(
                                         value: 'delete',
                                         child: Row(

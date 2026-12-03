@@ -49,7 +49,7 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
   void _showEnableE2eeDialog() {
     final passController = TextEditingController();
     final confirmController = TextEditingController();
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Enable E2EE Vault'),
@@ -88,8 +88,8 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              final p1 = passController.text.trim();
-              final p2 = confirmController.text.trim();
+              final p1 = passController.text;
+              final p2 = confirmController.text;
               if (p1.length < 8) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(content: Text('Passphrase must be at least 8 characters')),
@@ -126,12 +126,17 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      passController.clear();
+      confirmController.clear();
+      passController.dispose();
+      confirmController.dispose();
+    });
   }
 
   void _showUnlockE2eeDialog() {
     final passController = TextEditingController();
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Unlock E2EE Vault'),
@@ -159,7 +164,7 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              final p = passController.text.trim();
+              final p = passController.text;
               if (p.isEmpty) return;
               Navigator.pop(ctx);
               final url = await _syncService.getBaseUrl();
@@ -185,13 +190,16 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      passController.clear();
+      passController.dispose();
+    });
   }
 
   void _showLinkE2eeDialog() {
     final kitController = TextEditingController();
     final passController = TextEditingController();
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Link Vault with Recovery Kit'),
@@ -233,7 +241,7 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
           FilledButton(
             onPressed: () async {
               final kitJson = kitController.text.trim();
-              final p = passController.text.trim();
+              final p = passController.text;
               if (kitJson.isEmpty || p.isEmpty) return;
               Navigator.pop(ctx);
               final ok = await E2eeService.instance.unlockWithRecoveryKit(
@@ -256,7 +264,12 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      kitController.clear();
+      passController.clear();
+      kitController.dispose();
+      passController.dispose();
+    });
   }
 
   Future<void> _showRecoveryKitDialog() async {
@@ -271,7 +284,9 @@ class _E2eeVaultScreenState extends State<E2eeVaultScreen> {
         normalizedBase = normalizedBase.substring(0, normalizedBase.length - 7);
       }
       final uri = Uri.parse('$normalizedBase/api/v1/e2ee/slots');
-      final res = await http.get(uri, headers: {'Authorization': 'Bearer $token'});
+      final res = await http
+          .get(uri, headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final slots = (data['slots'] as List<dynamic>?) ?? [];

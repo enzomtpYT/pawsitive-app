@@ -30,7 +30,7 @@ class LocalDatabase {
 
     return await openDatabase(
       path,
-      version: 2,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
         try {
@@ -53,12 +53,15 @@ class LocalDatabase {
         date TEXT NOT NULL UNIQUE,
         score INTEGER NOT NULL,
         scores TEXT NOT NULL,
+        score_timestamps TEXT NOT NULL DEFAULT '[]',
         palette_id TEXT NOT NULL,
         notes TEXT,
         tags TEXT NOT NULL,
         emotions TEXT NOT NULL,
         images TEXT NOT NULL DEFAULT '[]',
+        audio_notes TEXT NOT NULL DEFAULT '[]',
         habits TEXT NOT NULL DEFAULT '{}',
+        health_metrics TEXT NOT NULL DEFAULT '{}',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         is_synced INTEGER NOT NULL DEFAULT 0,
@@ -75,7 +78,11 @@ class LocalDatabase {
         name TEXT NOT NULL,
         type TEXT NOT NULL,
         unit TEXT,
-        sort_order INTEGER NOT NULL DEFAULT 0
+        goal_value REAL,
+        goal_period TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -84,12 +91,16 @@ class LocalDatabase {
         id TEXT PRIMARY KEY,
         category_id TEXT NOT NULL,
         name TEXT NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
     await db.execute('CREATE INDEX idx_custom_tags_cat ON custom_tags(category_id)');
-    await db.execute('CREATE UNIQUE INDEX idx_custom_tags_unique ON custom_tags(category_id, lower(trim(name)))');
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_custom_tags_unique ON custom_tags(category_id, lower(trim(name))) WHERE is_deleted = 0',
+    );
   }
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -99,15 +110,91 @@ class LocalDatabase {
         'CREATE INDEX IF NOT EXISTS idx_day_entries_active_date ON day_entries(is_deleted, date DESC)',
       );
     }
+    if (oldVersion < 3) {
+      await _addColumnIfMissing(
+        db,
+        'categories',
+        'updated_at',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      await _addColumnIfMissing(
+        db,
+        'categories',
+        'is_deleted',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      await _addColumnIfMissing(
+        db,
+        'custom_tags',
+        'updated_at',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      await _addColumnIfMissing(
+        db,
+        'custom_tags',
+        'is_deleted',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute('DROP INDEX IF EXISTS idx_custom_tags_unique');
+      await db.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_tags_unique ON custom_tags(category_id, lower(trim(name))) WHERE is_deleted = 0',
+      );
+    }
+    if (oldVersion < 4) {
+      await _addColumnIfMissing(
+        db,
+        'day_entries',
+        'score_timestamps',
+        "TEXT NOT NULL DEFAULT '[]'",
+      );
+      await _addColumnIfMissing(
+        db,
+        'day_entries',
+        'audio_notes',
+        "TEXT NOT NULL DEFAULT '[]'",
+      );
+      await _addColumnIfMissing(
+        db,
+        'day_entries',
+        'health_metrics',
+        "TEXT NOT NULL DEFAULT '{}'",
+      );
+      await _addColumnIfMissing(
+        db,
+        'categories',
+        'goal_value',
+        'REAL',
+      );
+      await _addColumnIfMissing(
+        db,
+        'categories',
+        'goal_period',
+        'TEXT',
+      );
+    }
+  }
+
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = cols.any((c) => c['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
   }
 
   // --- Category Operations ---
 
   static final _uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 
-  Future<List<CategoryItem>> getAllCategories() async {
-    final db = await instance.database;
-    final maps = await db.query('categories', orderBy: 'sort_order ASC, name ASC');
+  Future<List<CategoryItem>> _hydrateCategories(
+    Database db,
+    List<Map<String, Object?>> maps,
+  ) async {
     final List<CategoryItem> result = [];
     for (final m in maps) {
       var cat = CategoryItem.fromMap(m);
@@ -121,7 +208,11 @@ class LocalDatabase {
                 name: decrypted,
                 type: cat.type,
                 unit: cat.unit,
+                goalValue: cat.goalValue,
+                goalPeriod: cat.goalPeriod,
                 sortOrder: cat.sortOrder,
+                updatedAt: cat.updatedAt,
+                isDeleted: cat.isDeleted,
               );
               await db.update('categories', {'name': decrypted}, where: 'id = ?', whereArgs: [cat.id]);
             }
@@ -136,7 +227,11 @@ class LocalDatabase {
             name: fallbackName,
             type: cat.type,
             unit: cat.unit,
+            goalValue: cat.goalValue,
+            goalPeriod: cat.goalPeriod,
             sortOrder: cat.sortOrder,
+            updatedAt: cat.updatedAt,
+            isDeleted: cat.isDeleted,
           );
         }
       }
@@ -146,7 +241,11 @@ class LocalDatabase {
           name: cat.name,
           type: cat.type,
           unit: null,
+          goalValue: cat.goalValue,
+          goalPeriod: cat.goalPeriod,
           sortOrder: cat.sortOrder,
+          updatedAt: cat.updatedAt,
+          isDeleted: cat.isDeleted,
         );
       }
       if (!_uuidRegex.hasMatch(cat.name.trim())) {
@@ -156,33 +255,164 @@ class LocalDatabase {
     return result;
   }
 
+  Future<List<CategoryItem>> getAllCategories() async {
+    final db = await instance.database;
+    final maps = await db.query(
+      'categories',
+      where: 'is_deleted = 0',
+      orderBy: 'sort_order ASC, name ASC',
+    );
+    return _hydrateCategories(db, maps);
+  }
+
+  Future<List<CategoryItem>> getAllCategoriesIncludingDeleted() async {
+    final db = await instance.database;
+    final maps = await db.query(
+      'categories',
+      orderBy: 'sort_order ASC, name ASC',
+    );
+    return _hydrateCategories(db, maps);
+  }
+
   Future<void> upsertCategory(CategoryItem category) async {
     final db = await instance.database;
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final hasGoal = category.type != CategoryType.tags &&
+        category.goalValue != null &&
+        category.goalValue! > 0;
     final sanitized = CategoryItem(
       id: category.id,
       name: category.name,
       type: category.type,
       unit: category.type == CategoryType.counter ? category.unit : null,
+      goalValue: hasGoal ? category.goalValue : null,
+      goalPeriod: hasGoal
+          ? ((category.goalPeriod == 'weekly' || category.goalPeriod == 'daily')
+              ? category.goalPeriod
+              : 'daily')
+          : null,
       sortOrder: category.sortOrder,
+      updatedAt: nowUtc,
+      isDeleted: false,
     );
     await db.insert('categories', sanitized.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
     await markTaxonomyDirty();
   }
 
+  Future<void> renameCategory(
+    String id,
+    String newName, {
+    String? unit,
+    double? goalValue,
+    String? goalPeriod,
+    bool updateGoal = false,
+  }) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+
+    final db = await instance.database;
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
+
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'categories',
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+
+      final existing = CategoryItem.fromMap(rows.first);
+      final sanitizedUnit = existing.type == CategoryType.counter
+          ? (unit != null && unit.trim().isNotEmpty ? unit.trim() : null)
+          : null;
+
+      final double? nextGoalVal = updateGoal
+          ? (existing.type != CategoryType.tags && goalValue != null && goalValue > 0
+              ? goalValue
+              : null)
+          : existing.goalValue;
+      final String? nextGoalPeriod = updateGoal
+          ? (nextGoalVal != null
+              ? ((goalPeriod == 'weekly' || goalPeriod == 'daily') ? goalPeriod : 'daily')
+              : null)
+          : existing.goalPeriod;
+
+      await txn.update(
+        'categories',
+        {
+          'name': trimmed,
+          'unit': sanitizedUnit,
+          'goal_value': nextGoalVal,
+          'goal_period': nextGoalPeriod,
+          'updated_at': nowUtc,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
+      // Cascade habit key rename across historical entries for counter/duration categories
+      if (existing.type != CategoryType.tags && existing.name != trimmed) {
+        final entryMaps = await txn.query('day_entries', where: 'is_deleted = 0');
+        final batch = txn.batch();
+        for (final row in entryMaps) {
+          final entry = DayEntry.fromMap(row);
+          if (entry.habits.isEmpty) continue;
+          bool changed = false;
+          final updatedHabits = <String, double>{};
+          for (final kv in entry.habits.entries) {
+            if (kv.key.toLowerCase() == existing.name.toLowerCase() || kv.key == existing.id) {
+              updatedHabits[trimmed] = kv.value;
+              changed = true;
+            } else {
+              updatedHabits[kv.key] = kv.value;
+            }
+          }
+          if (changed) {
+            final updatedEntry = entry.copyWith(
+              habits: updatedHabits,
+              isSynced: false,
+              updatedAt: nowUtc,
+            );
+            batch.insert(
+              'day_entries',
+              updatedEntry.toMap(),
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+        }
+        await batch.commit(noResult: true);
+      }
+    });
+    await markTaxonomyDirty();
+  }
+
   Future<void> deleteCategory(String id) async {
     final db = await instance.database;
-    await db.delete('categories', where: 'id = ?', whereArgs: [id]);
-    await db.delete('custom_tags', where: 'category_id = ?', whereArgs: [id]);
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.update(
+      'categories',
+      {'is_deleted': 1, 'updated_at': nowUtc},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    await db.update(
+      'custom_tags',
+      {'is_deleted': 1, 'updated_at': nowUtc},
+      where: 'category_id = ?',
+      whereArgs: [id],
+    );
     await markTaxonomyDirty();
   }
 
   Future<void> reorderCategories(List<String> orderedIds) async {
     final db = await instance.database;
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
     final batch = db.batch();
     for (int i = 0; i < orderedIds.length; i++) {
       batch.update(
         'categories',
-        {'sort_order': i},
+        {'sort_order': i, 'updated_at': nowUtc},
         where: 'id = ?',
         whereArgs: [orderedIds[i]],
       );
@@ -196,9 +426,9 @@ class LocalDatabase {
   Future<List<CustomTag>> getTagsForCategory(String categoryId) async {
     final db = await instance.database;
     final maps = await db.rawQuery('''
-      SELECT id, category_id, name, created_at
+      SELECT id, category_id, name, created_at, updated_at, is_deleted
       FROM custom_tags
-      WHERE category_id = ?
+      WHERE category_id = ? AND is_deleted = 0
       GROUP BY lower(trim(name))
       ORDER BY name COLLATE NOCASE ASC
     ''', [categoryId]);
@@ -208,11 +438,21 @@ class LocalDatabase {
   Future<List<CustomTag>> getAllCustomTags() async {
     final db = await instance.database;
     final maps = await db.rawQuery('''
-      SELECT id, category_id, name, created_at
+      SELECT id, category_id, name, created_at, updated_at, is_deleted
       FROM custom_tags
+      WHERE is_deleted = 0
       GROUP BY category_id, lower(trim(name))
       ORDER BY name COLLATE NOCASE ASC
     ''');
+    return maps.map((m) => CustomTag.fromMap(m)).toList();
+  }
+
+  Future<List<CustomTag>> getAllCustomTagsIncludingDeleted() async {
+    final db = await instance.database;
+    final maps = await db.query(
+      'custom_tags',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
     return maps.map((m) => CustomTag.fromMap(m)).toList();
   }
 
@@ -223,12 +463,13 @@ class LocalDatabase {
     final db = await instance.database;
     final existing = await db.query(
       'custom_tags',
-      where: 'category_id = ? AND lower(trim(name)) = lower(?)',
+      where: 'category_id = ? AND lower(trim(name)) = lower(?) AND is_deleted = 0',
       whereArgs: [tag.categoryId, trimmedName],
       limit: 1,
     );
     if (existing.isNotEmpty) return;
 
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
     await db.insert(
       'custom_tags',
       {
@@ -236,8 +477,10 @@ class LocalDatabase {
         'category_id': tag.categoryId,
         'name': trimmedName,
         'created_at': tag.createdAt,
+        'updated_at': nowUtc,
+        'is_deleted': 0,
       },
-      conflictAlgorithm: ConflictAlgorithm.ignore,
+      conflictAlgorithm: ConflictAlgorithm.replace,
     );
     await markTaxonomyDirty();
   }
@@ -245,6 +488,7 @@ class LocalDatabase {
   Future<void> batchAddCustomTags(List<CustomTag> tags) async {
     if (tags.isEmpty) return;
     final db = await instance.database;
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
     final batch = db.batch();
     for (final tag in tags) {
       final trimmedName = tag.name.trim();
@@ -256,6 +500,8 @@ class LocalDatabase {
           'category_id': tag.categoryId,
           'name': trimmedName,
           'created_at': tag.createdAt,
+          'updated_at': nowUtc,
+          'is_deleted': 0,
         },
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
@@ -266,7 +512,13 @@ class LocalDatabase {
 
   Future<void> deleteCustomTag(String tagId) async {
     final db = await instance.database;
-    await db.delete('custom_tags', where: 'id = ?', whereArgs: [tagId]);
+    final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.update(
+      'custom_tags',
+      {'is_deleted': 1, 'updated_at': nowUtc},
+      where: 'id = ?',
+      whereArgs: [tagId],
+    );
     await markTaxonomyDirty();
   }
 
@@ -276,15 +528,21 @@ class LocalDatabase {
 
     final db = await instance.database;
     await db.transaction((txn) async {
-      final tagRows = await txn.query('custom_tags', where: 'id = ?', whereArgs: [tagId], limit: 1);
+      final tagRows = await txn.query(
+        'custom_tags',
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [tagId],
+        limit: 1,
+      );
       if (tagRows.isEmpty) return;
 
       final oldName = tagRows.first['name'] as String;
       if (oldName == trimmed) return;
 
+      final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
       await txn.update(
         'custom_tags',
-        {'name': trimmed},
+        {'name': trimmed, 'updated_at': nowUtc},
         where: 'id = ?',
         whereArgs: [tagId],
       );
@@ -292,7 +550,6 @@ class LocalDatabase {
       // Propagate rename to historical entries
       final entryMaps = await txn.query('day_entries', where: 'is_deleted = 0');
       final entries = entryMaps.map((e) => DayEntry.fromMap(e)).toList();
-      final nowUtc = DateTime.now().toUtc().millisecondsSinceEpoch;
 
       final batch = txn.batch();
       for (final entry in entries) {
@@ -477,6 +734,20 @@ class LocalDatabase {
     }).toList();
   }
 
+  Future<List<DayEntry>> getEntriesWithLocalAudio() async {
+    final db = await instance.database;
+    final maps = await db.query(
+      'day_entries',
+      where: "is_deleted = 0 AND audio_notes != '' AND audio_notes != '[]'",
+    );
+    final entries = maps.map((e) => DayEntry.fromMap(e)).toList();
+    return entries.where((e) {
+      return e.audioNotes.any(
+        (a) => (a.url == null || a.url!.isEmpty) && a.localPath != null && a.localPath!.isNotEmpty,
+      );
+    }).toList();
+  }
+
   Future<void> markEntriesSynced(List<String> ids) async {
     if (ids.isEmpty) return;
     final db = await instance.database;
@@ -533,6 +804,12 @@ class LocalDatabase {
     if (remoteCategories.isEmpty) return;
     final db = await instance.database;
     await db.transaction((txn) async {
+      final existingRows = await txn.query('categories', columns: ['id', 'updated_at']);
+      final existingUpdated = <String, int>{
+        for (final row in existingRows)
+          row['id'] as String: (row['updated_at'] as num?)?.toInt() ?? 0,
+      };
+
       for (final raw in remoteCategories) {
         final id = raw['id']?.toString() ?? '';
         if (id.isEmpty) continue;
@@ -540,18 +817,32 @@ class LocalDatabase {
         if (rawName.startsWith('pawenc1:')) {
           continue; // Refuse to write raw ciphertext envelope into local SQLite
         }
+        final remoteUpdatedAt = (raw['updated_at'] as num?)?.toInt() ?? 0;
+        final localUpdatedAt = existingUpdated[id];
+        if (localUpdatedAt != null && remoteUpdatedAt < localUpdatedAt) {
+          continue; // Preserve newer local mutation or tombstone (LWW)
+        }
+
         final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
+        final item = CategoryItem.fromMap({
+          ...raw,
+          'updated_at': remoteUpdatedAt,
+          'is_deleted': isDeleted ? 1 : 0,
+        });
+        await txn.insert(
+          'categories',
+          item.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
         if (isDeleted) {
-          await txn.delete('categories', where: 'id = ?', whereArgs: [id]);
-          await txn.delete('custom_tags', where: 'category_id = ?', whereArgs: [id]);
-        } else {
-          final item = CategoryItem.fromMap(raw);
-          await txn.insert(
-            'categories',
-            item.toMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace,
+          await txn.update(
+            'custom_tags',
+            {'is_deleted': 1, 'updated_at': remoteUpdatedAt},
+            where: 'category_id = ? AND updated_at <= ?',
+            whereArgs: [id, remoteUpdatedAt],
           );
         }
+        existingUpdated[id] = remoteUpdatedAt;
       }
     });
   }
@@ -560,6 +851,12 @@ class LocalDatabase {
     if (remoteTags.isEmpty) return;
     final db = await instance.database;
     await db.transaction((txn) async {
+      final existingRows = await txn.query('custom_tags', columns: ['id', 'updated_at']);
+      final existingUpdated = <String, int>{
+        for (final row in existingRows)
+          row['id'] as String: (row['updated_at'] as num?)?.toInt() ?? 0,
+      };
+
       final batch = txn.batch();
       for (final raw in remoteTags) {
         final id = raw['id']?.toString() ?? '';
@@ -570,28 +867,36 @@ class LocalDatabase {
         if (name.startsWith('pawenc1:')) {
           continue; // Refuse to write raw ciphertext envelope into local SQLite
         }
+        final createdAt = (raw['created_at'] as num?)?.toInt() ??
+            DateTime.now().toUtc().millisecondsSinceEpoch;
+        final remoteUpdatedAt = (raw['updated_at'] as num?)?.toInt() ?? createdAt;
+        final localUpdatedAt = existingUpdated[id];
+        if (localUpdatedAt != null && remoteUpdatedAt < localUpdatedAt) {
+          continue; // Preserve newer local mutation or tombstone (LWW)
+        }
+
         final isDeleted = raw['is_deleted'] == true || raw['is_deleted'] == 1;
-        if (isDeleted) {
-          batch.delete('custom_tags', where: 'id = ?', whereArgs: [id]);
-        } else {
+        if (!isDeleted) {
+          // Clear any conflicting active tag with the same name in this category
           batch.delete(
             'custom_tags',
-            where: 'category_id = ? AND lower(trim(name)) = lower(?)',
-            whereArgs: [catId, name],
-          );
-          final createdAt = (raw['created_at'] as num?)?.toInt() ??
-              DateTime.now().toUtc().millisecondsSinceEpoch;
-          batch.insert(
-            'custom_tags',
-            {
-              'id': id,
-              'category_id': catId,
-              'name': name,
-              'created_at': createdAt,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
+            where: 'category_id = ? AND lower(trim(name)) = lower(?) AND is_deleted = 0 AND id != ?',
+            whereArgs: [catId, name, id],
           );
         }
+        batch.insert(
+          'custom_tags',
+          {
+            'id': id,
+            'category_id': catId,
+            'name': name,
+            'created_at': createdAt,
+            'updated_at': remoteUpdatedAt,
+            'is_deleted': isDeleted ? 1 : 0,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        existingUpdated[id] = remoteUpdatedAt;
       }
       await batch.commit(noResult: true);
     });

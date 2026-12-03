@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../../../../core/network/telemetry_service.dart';
+import '../../../../core/wear/wear_companion_service.dart';
+import '../../../stats/domain/hrv_calculator.dart';
 
 class HeartRateScreen extends StatefulWidget {
   const HeartRateScreen({super.key});
@@ -24,6 +26,7 @@ class _HeartRateScreenState extends State<HeartRateScreen>
   bool _loadingStats = false;
 
   bool _approvingWatch = false;
+  bool _autoPairingWatch = false;
   ({bool ok, String text})? _watchPairFeedback;
 
   @override
@@ -60,6 +63,22 @@ class _HeartRateScreenState extends State<HeartRateScreen>
     return (label: 'Peak', color: const Color(0xFFEF5350));
   }
 
+  ({String label, Color color}) _recoveryStyle(
+    RecoveryStatus? status,
+    ColorScheme scheme,
+  ) {
+    switch (status) {
+      case RecoveryStatus.high:
+        return (label: 'High Recovery', color: const Color(0xFF4CAF50));
+      case RecoveryStatus.balanced:
+        return (label: 'Balanced', color: const Color(0xFF26A69A));
+      case RecoveryStatus.low:
+        return (label: 'Low / Strained', color: const Color(0xFFFFA726));
+      case null:
+        return (label: 'Awaiting RR Data', color: scheme.outline);
+    }
+  }
+
   Future<void> _handleApproveWatch() async {
     final code = _watchCodeController.text.trim();
     setState(() {
@@ -72,6 +91,19 @@ class _HeartRateScreenState extends State<HeartRateScreen>
       _approvingWatch = false;
       _watchPairFeedback = (ok: res.ok, text: res.message);
       if (res.ok) _watchCodeController.clear();
+    });
+  }
+
+  Future<void> _handleAutoPairWatch() async {
+    setState(() {
+      _autoPairingWatch = true;
+      _watchPairFeedback = null;
+    });
+    final res = await WearCompanionService.instance.autoPairConnectedWatch();
+    if (!mounted) return;
+    setState(() {
+      _autoPairingWatch = false;
+      _watchPairFeedback = (ok: res.ok, text: res.message);
     });
   }
 
@@ -440,6 +472,88 @@ class _HeartRateScreenState extends State<HeartRateScreen>
               ),
               const SizedBox(height: 12),
 
+              // 1b. HRV (RMSSD / SDNN) & Recovery Card
+              Builder(
+                builder: (context) {
+                  final hrv = state.latestHrv;
+                  final recovery = _recoveryStyle(hrv?.recoveryStatus, scheme);
+                  return Card(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.monitor_heart_rounded,
+                                    color: scheme.primary,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'HRV & Recovery',
+                                    style: theme.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              _buildPill(
+                                label: recovery.label,
+                                color: recovery.color,
+                                leadingDot: hrv != null,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              _buildMiniMetric(
+                                theme,
+                                'RMSSD',
+                                hrv != null
+                                    ? '${hrv.rmssdMs.toStringAsFixed(1)} ms'
+                                    : '--',
+                              ),
+                              _buildMiniMetric(
+                                theme,
+                                'SDNN',
+                                (hrv != null && hrv.sdnnMs > 0)
+                                    ? '${hrv.sdnnMs.toStringAsFixed(1)} ms'
+                                    : '--',
+                              ),
+                              _buildMiniMetric(
+                                theme,
+                                'RR Beats',
+                                (hrv != null && hrv.validIntervalCount > 0)
+                                    ? '${hrv.validIntervalCount}'
+                                    : '--',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            hrv != null
+                                ? 'Live beat-to-beat variability computed on-device and auto-saved to daily health metrics.'
+                                : 'Pair a Bluetooth LE heart rate strap that transmits RR-intervals (0x2A37) for live HRV & recovery insights.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+
               // 2. Real-Time Waveform Card
               Card(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -492,15 +606,20 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                   ],
                                 ),
                               )
-                            : ClipRRect(
-                                borderRadius: BorderRadius.circular(14),
-                                child: Container(
-                                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                                  child: CustomPaint(
-                                    painter: _LiveWaveformPainter(
-                                      samples: samples,
-                                      lineColor: zone.color,
-                                      gridColor: scheme.outlineVariant.withValues(alpha: 0.35),
+                            : Semantics(
+                                label: 'Real-time heart rate waveform: ${samples.length} samples, '
+                                    'latest ${state.latestBpm ?? 0} BPM, '
+                                    'session min ${sessionMin ?? 0}, average ${sessionAvg ?? 0}, max ${sessionMax ?? 0} BPM',
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                                    child: CustomPaint(
+                                      painter: _LiveWaveformPainter(
+                                        samples: samples,
+                                        lineColor: zone.color,
+                                        gridColor: scheme.outlineVariant.withValues(alpha: 0.35),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -649,6 +768,21 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                 : _handleApproveWatch,
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: _autoPairingWatch
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.watch_rounded, size: 18),
+                          label: const Text('Auto-Pair Connected Watch (Bluetooth)'),
+                          onPressed: _autoPairingWatch ? null : _handleAutoPairWatch,
+                        ),
                       ),
                       if (_watchPairFeedback != null) ...[
                         const SizedBox(height: 10),

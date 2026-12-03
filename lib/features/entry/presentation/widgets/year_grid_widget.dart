@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../domain/models/mood_score.dart';
 import '../../domain/models/day_entry.dart';
 import 'day_cell_widget.dart';
@@ -18,10 +19,10 @@ class YearGridWidget extends StatefulWidget {
   });
 
   @override
-  State<YearGridWidget> createState() => _YearGridWidgetState();
+  State<YearGridWidget> createState() => YearGridWidgetState();
 }
 
-class _YearGridWidgetState extends State<YearGridWidget> {
+class YearGridWidgetState extends State<YearGridWidget> {
   late final ScrollController _scrollController;
   bool _ownsController = false;
 
@@ -29,15 +30,23 @@ class _YearGridWidgetState extends State<YearGridWidget> {
   late int _maxYear;
   late int _totalMonths;
   late int _currentMonthIndex;
+  double _lastCellSize = 44.0;
 
   bool _hasScrolledToInitial = false;
 
-  static const List<String> _monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
+  static List<String> _localizedWeekdayInitials() {
+    final fmt = DateFormat.E();
+    return List<String>.generate(7, (i) {
+      final label = fmt.format(DateTime(2024, 1, 1 + i));
+      return label.isNotEmpty ? label.substring(0, 1).toUpperCase() : '';
+    });
+  }
 
-  static const List<String> _weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  /// Smoothly scrolls the continuous calendar back to today's month.
+  void jumpToToday() {
+    _calculateDateRange();
+    _scrollToCurrentMonth(_lastCellSize, 7.0, animate: true);
+  }
 
   @override
   void initState() {
@@ -163,6 +172,7 @@ class _YearGridWidgetState extends State<YearGridWidget> {
         final contentWidth = availableWidth - (horizontalPadding * 2);
         // 7 days per row
         final cellSize = (contentWidth - (spacing * 6)) / 7;
+        _lastCellSize = cellSize;
 
         // Perform initial jump to current month once laid out
         if (!_hasScrolledToInitial) {
@@ -221,6 +231,8 @@ class _YearGridWidgetState extends State<YearGridWidget> {
     }
 
     final isCurrentMonth = now.year == year && now.month == month;
+    final monthLabel = DateFormat.MMMM().format(DateTime(year, month, 1));
+    final weekdays = _localizedWeekdayInitials();
 
     return RepaintBoundary(
       child: Padding(
@@ -240,7 +252,7 @@ class _YearGridWidgetState extends State<YearGridWidget> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      _monthNames[month - 1],
+                      monthLabel,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.5,
@@ -297,12 +309,12 @@ class _YearGridWidgetState extends State<YearGridWidget> {
           ),
           const SizedBox(height: 12),
 
-          // Weekdays Row (M T W T F S S)
+          // Weekdays Row
           SizedBox(
             height: 20,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: _weekdays.map((w) {
+              children: weekdays.map((w) {
                 return SizedBox(
                   width: cellSize,
                   child: Center(

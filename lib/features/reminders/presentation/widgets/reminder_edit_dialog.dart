@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/reminder.dart';
@@ -37,6 +36,18 @@ class ReminderEditDialog extends StatefulWidget {
 class _ReminderEditDialogState extends State<ReminderEditDialog> {
   late TimeOfDay _selectedTime;
   late TextEditingController _messageController;
+  late Set<int> _selectedDays;
+  late bool _skipIfLogged;
+
+  static const List<({int isoDay, String short})> _weekdays = [
+    (isoDay: 1, short: 'M'),
+    (isoDay: 2, short: 'T'),
+    (isoDay: 3, short: 'W'),
+    (isoDay: 4, short: 'T'),
+    (isoDay: 5, short: 'F'),
+    (isoDay: 6, short: 'S'),
+    (isoDay: 7, short: 'S'),
+  ];
 
   static const List<String> _presets = [
     'How was your day today?',
@@ -55,10 +66,14 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
       );
       _messageController =
           TextEditingController(text: widget.reminder!.effectiveMessage);
+      _selectedDays = Set<int>.from(Reminder.normalizeDays(widget.reminder!.days));
+      _skipIfLogged = widget.reminder!.skipIfLogged;
     } else {
       _selectedTime = const TimeOfDay(hour: 20, minute: 0);
       _messageController =
           TextEditingController(text: Reminder.defaultMessage);
+      _selectedDays = Set<int>.from(Reminder.allDays);
+      _skipIfLogged = false;
     }
   }
 
@@ -72,12 +87,6 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
     final picked = await showTimePicker(
       context: context,
       initialTime: _selectedTime,
-      builder: (context, child) {
-        return MediaQuery(
-          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
-          child: child ?? const SizedBox(),
-        );
-      },
     );
 
     if (picked != null) {
@@ -87,21 +96,26 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
     }
   }
 
-  String _formatTime(TimeOfDay time) {
-    final now = DateTime.now();
-    final dt = DateTime(now.year, now.month, now.day, time.hour, time.minute);
-    return DateFormat.jm().format(dt);
+  String _formatTime(BuildContext context, TimeOfDay time) {
+    final use24h = MediaQuery.alwaysUse24HourFormatOf(context);
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      time,
+      alwaysUse24HourFormat: use24h,
+    );
   }
 
   void _submit() {
     final rawText = _messageController.text.trim();
     final message = rawText.isEmpty ? Reminder.defaultMessage : rawText;
 
+    final days = Reminder.normalizeDays(_selectedDays.toList());
     final reminder = (widget.reminder != null)
         ? widget.reminder!.copyWith(
             hour: _selectedTime.hour,
             minute: _selectedTime.minute,
             message: message,
+            days: days,
+            skipIfLogged: _skipIfLogged,
           )
         : Reminder(
             id: const Uuid().v4(),
@@ -109,6 +123,8 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
             minute: _selectedTime.minute,
             message: message,
             isEnabled: true,
+            days: days,
+            skipIfLogged: _skipIfLogged,
           );
 
     widget.onSave(reminder);
@@ -196,7 +212,7 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _formatTime(_selectedTime),
+                            _formatTime(context, _selectedTime),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -213,7 +229,59 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+
+            // Repeat Days (ISO 1=Mon..7=Sun)
+            Text(
+              'Repeat Days',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: _weekdays.map((day) {
+                final selected = _selectedDays.contains(day.isoDay);
+                return FilterChip(
+                  label: Text(
+                    day.short,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  selected: selected,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  onSelected: (on) {
+                    setState(() {
+                      if (on) {
+                        _selectedDays.add(day.isoDay);
+                      } else if (_selectedDays.length > 1) {
+                        _selectedDays.remove(day.isoDay);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Skip if already logged today',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              ),
+              subtitle: const Text(
+                'Auto-dismisses today\'s reminder once you log a mood',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: _skipIfLogged,
+              onChanged: (val) => setState(() => _skipIfLogged = val),
+            ),
+            const SizedBox(height: 16),
 
             // Message text field
             Text(

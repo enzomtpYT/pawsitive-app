@@ -1,7 +1,13 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../../../../core/network/telemetry_service.dart';
+import '../../../../core/security/biometric_service.dart';
 import '../../../entry/domain/models/category_item.dart';
 import '../../../entry/domain/models/day_entry.dart';
 import '../../../entry/domain/models/mood_score.dart';
@@ -28,9 +34,18 @@ class StatsScreen extends StatefulWidget {
   State<StatsScreen> createState() => _StatsScreenState();
 }
 
-class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClientMixin {
+class _StatsScreenState extends State<StatsScreen>
+    with AutomaticKeepAliveClientMixin {
+  static const MethodChannel _filesChannel =
+      MethodChannel('com.enzomtp.pawsitive/files');
+
   StatsTimeRange _timeRange = StatsTimeRange.days90;
   _StatsSubTab _activeTab = _StatsSubTab.overview;
+  RecapPeriod _recapPeriod = RecapPeriod.weekly;
+
+  // Global cross-filter state
+  String? _selectedFilterTag;
+  String? _selectedFilterEmotion;
 
   // Drivers tab controls
   bool _nextDayCarryover = false;
@@ -38,35 +53,63 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
 
   // Habits & HR controls
   String? _selectedHabitId;
+  bool _scatterUseRestingBpm = false;
   List<DailyHeartRatePoint> _dailyHr = const [];
   bool _loadingHr = false;
+  bool _exporting = false;
 
   // Memoized analytics caches (recomputed only when underlying inputs change)
   List<DayEntry>? _cachedEntriesRef;
   List<DayEntry> _allSorted = const [];
+  List<({String label, bool isEmotion, int count})> _filterOptions = const [];
+
+  String? _cachedFilterKey;
+  List<DayEntry> _filteredSorted = const [];
+
   StatsTimeRange? _cachedSliceRange;
   StatsRangeSlice? _sliceCache;
   StatsOverviewMetrics? _overviewCache;
   List<MoodTimelinePoint>? _timelineCache;
   List<WeekdayMetric>? _weekdaysCache;
+  List<HeatmapDayCell>? _heatmapCache;
+  TimeOfDayMoodResult? _timeOfDayCache;
+  MoodRecoveryModel? _recoveryCache;
+  RecapPeriod? _cachedRecapPeriod;
+  RecapDigest? _recapCache;
+
   int? _cachedMinSamples;
   List<DriverImpactMetric>? _driversCache;
+  List<TagCoOccurrencePair>? _coOccurrenceCache;
+
   List<CategoryItem>? _cachedCategoriesRef;
   List<HabitInsightMetric>? _habitsCache;
+  List<HabitCorrelationCell>? _habitMatrixCache;
+
   List<DailyHeartRatePoint>? _cachedDailyHrRef;
   BiometricSummaryMetrics? _biometricsCache;
+  List<BiometricMetricCorrelation>? _healthCorrsCache;
 
   @override
   bool get wantKeepAlive => true;
+
+  bool get _hasActiveCrossFilter =>
+      _selectedFilterTag != null || _selectedFilterEmotion != null;
 
   void _invalidateRangeCaches() {
     _sliceCache = null;
     _overviewCache = null;
     _timelineCache = null;
     _weekdaysCache = null;
+    _heatmapCache = null;
+    _timeOfDayCache = null;
+    _recoveryCache = null;
+    _recapCache = null;
     _driversCache = null;
+    _coOccurrenceCache = null;
     _habitsCache = null;
+    _habitMatrixCache = null;
     _biometricsCache = null;
+    _healthCorrsCache = null;
   }
 
   @override
@@ -80,11 +123,14 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.entries, widget.entries)) {
       _cachedEntriesRef = null;
+      _cachedFilterKey = null;
       _invalidateRangeCaches();
     }
     if (!identical(oldWidget.categories, widget.categories)) {
       _cachedCategoriesRef = null;
       _habitsCache = null;
+      _habitMatrixCache = null;
+      _recapCache = null;
     }
   }
 
@@ -107,6 +153,216 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     return '$sign${delta.toStringAsFixed(2)}';
   }
 
+  String _formatR(double? r) {
+    if (r == null || !r.isFinite) return '—';
+    final sign = r >= 0 ? '+' : '';
+    return '$sign${r.toStringAsFixed(2)}';
+  }
+
+  void _toggleCrossFilter({String? tag, String? emotion}) {
+    setState(() {
+      if (tag != null) {
+        _selectedFilterTag = _selectedFilterTag == tag ? null : tag;
+      }
+      if (emotion != null) {
+        _selectedFilterEmotion =
+            _selectedFilterEmotion == emotion ? null : emotion;
+      }
+      _cachedFilterKey = null;
+      _invalidateRangeCaches();
+    });
+  }
+
+  void _clearCrossFilters() {
+    setState(() {
+      _selectedFilterTag = null;
+      _selectedFilterEmotion = null;
+      _cachedFilterKey = null;
+      _invalidateRangeCaches();
+    });
+  }
+
+  Future<void> _exportAnalytics(String format) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+
+    try {
+      final slice = _sliceCache ??
+          StatsAnalytics.filterByRange(_filteredSorted, _timeRange);
+      final overview = _overviewCache ??
+          StatsAnalytics.computeOverview(
+            slice.current,
+            slice.previous,
+            _filteredSorted,
+            slice.spanDays,
+          );
+      final drivers = _driversCache ??
+          StatsAnalytics.computeDriverImpacts(
+            slice.current,
+            minSamples: _minSamples,
+          );
+      final habits = _habitsCache ??
+          StatsAnalytics.computeHabits(
+            slice.current,
+            widget.categories,
+            slice.spanDays,
+          );
+      final biometrics = _biometricsCache ??
+          StatsAnalytics.computeBiometrics(
+            slice.current,
+            _dailyHr,
+            slice.startDate,
+            slice.endDate,
+          );
+      final healthCorrs = _healthCorrsCache ??
+          StatsAnalytics.computeHealthMetricCorrelations(
+            slice.current,
+            dailyHr: _dailyHr,
+          );
+      final recovery =
+          _recoveryCache ?? StatsAnalytics.computeMoodRecovery(slice.current);
+      final coOccurrences = _coOccurrenceCache ??
+          StatsAnalytics.computeTagCoOccurrences(slice.current);
+      final recap = _recapCache ??
+          StatsAnalytics.computeRecapDigest(
+            _filteredSorted,
+            period: _recapPeriod,
+            categories: widget.categories,
+            dailyHr: _dailyHr,
+          );
+
+      final isCsv = format == 'csv';
+      final content = isCsv
+          ? StatsAnalytics.buildAnalyticsCsv(
+              entries: slice.current,
+              overview: overview,
+              drivers: drivers,
+              habits: habits,
+              biometrics: biometrics,
+              healthCorrelations: healthCorrs,
+            )
+          : StatsAnalytics.buildAnalyticsJson(
+              entries: slice.current,
+              range: _timeRange,
+              overview: overview,
+              drivers: drivers,
+              habits: habits,
+              biometrics: biometrics,
+              healthCorrelations: healthCorrs,
+              recovery: recovery,
+              coOccurrences: coOccurrences,
+              recap: recap,
+            );
+
+      final timestamp =
+          DateFormat('yyyy-MM-dd_HH-mm-ss').format(DateTime.now().toUtc());
+      final ext = isCsv ? 'csv' : 'json';
+      final mimeType = isCsv ? 'text/csv' : 'application/json';
+      final fileName = 'PAWSITIVE-STATS-${_timeRange.label}-$timestamp.$ext';
+
+      bool savedViaSaf = false;
+      try {
+        final result = await BiometricService.instance.runWithLockSuppressed(
+          () => _filesChannel.invokeMethod<bool>('saveFileSaf', {
+            'fileName': fileName,
+            'content': content,
+            'mimeType': mimeType,
+          }),
+        );
+        savedViaSaf = result ?? false;
+      } on MissingPluginException {
+        savedViaSaf = false;
+      } on PlatformException {
+        savedViaSaf = false;
+      }
+
+      if (savedViaSaf) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Saved $fileName')),
+          );
+        }
+        return;
+      }
+
+      // Fallback: write to <appDocs>/exports/ and invoke native share sheet
+      final appDocs = await getApplicationDocumentsDirectory();
+      final exportsDir = Directory(p.join(appDocs.path, 'exports'));
+      if (!await exportsDir.exists()) {
+        await exportsDir.create(recursive: true);
+      }
+      final file = File(p.join(exportsDir.path, fileName));
+      await file.writeAsString(content);
+
+      bool shared = false;
+      try {
+        final res = await BiometricService.instance.runWithLockSuppressed(
+          () => _filesChannel.invokeMethod<bool>('shareFile', {
+            'path': file.path,
+            'mimeType': mimeType,
+            'title': 'Export Pawsitive Analytics',
+          }),
+        );
+        shared = res ?? false;
+      } on MissingPluginException {
+        shared = false;
+      } on PlatformException {
+        shared = false;
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              shared
+                  ? 'Exported $fileName'
+                  : 'Saved analytics to exports/$fileName',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
+    }
+  }
+
+  void _rebuildFilterOptions() {
+    final counts = <String, ({String label, bool isEmotion, int count})>{};
+    for (final e in _allSorted) {
+      for (final em
+          in e.emotions.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
+        final key = 'emo::${em.toLowerCase()}';
+        final prev = counts[key];
+        counts[key] = (
+          label: prev?.label ?? em,
+          isEmotion: true,
+          count: (prev?.count ?? 0) + 1,
+        );
+      }
+      for (final t
+          in e.tags.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
+        final key = 'tag::${t.toLowerCase()}';
+        final prev = counts[key];
+        counts[key] = (
+          label: prev?.label ?? t,
+          isEmotion: false,
+          count: (prev?.count ?? 0) + 1,
+        );
+      }
+    }
+    final list = counts.values.toList()
+      ..sort((a, b) => b.count.compareTo(a.count));
+    _filterOptions = list.take(20).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -116,29 +372,103 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     if (!identical(_cachedEntriesRef, widget.entries)) {
       _allSorted = StatsAnalytics.activeSortedEntries(widget.entries);
       _cachedEntriesRef = widget.entries;
+      _rebuildFilterOptions();
+      _cachedFilterKey = null;
       _invalidateRangeCaches();
     }
+
+    final filterKey =
+        '${_selectedFilterTag ?? ''}||${_selectedFilterEmotion ?? ''}';
+    if (_cachedFilterKey != filterKey) {
+      _filteredSorted = StatsAnalytics.filterEntries(
+        _allSorted,
+        tag: _selectedFilterTag,
+        emotion: _selectedFilterEmotion,
+      );
+      _cachedFilterKey = filterKey;
+      _invalidateRangeCaches();
+    }
+
     if (_sliceCache == null || _cachedSliceRange != _timeRange) {
-      _sliceCache = StatsAnalytics.filterByRange(_allSorted, _timeRange);
+      _sliceCache = StatsAnalytics.filterByRange(_filteredSorted, _timeRange);
       _cachedSliceRange = _timeRange;
       _overviewCache = null;
       _timelineCache = null;
       _weekdaysCache = null;
+      _timeOfDayCache = null;
+      _recoveryCache = null;
       _driversCache = null;
+      _coOccurrenceCache = null;
       _habitsCache = null;
+      _habitMatrixCache = null;
       _biometricsCache = null;
+      _healthCorrsCache = null;
     }
+
     final allSorted = _allSorted;
+    final filteredSorted = _filteredSorted;
     final slice = _sliceCache!;
 
     final overview = _overviewCache ??= StatsAnalytics.computeOverview(
       slice.current,
       slice.previous,
-      allSorted,
+      filteredSorted,
       slice.spanDays,
     );
-    final timeline = _timelineCache ??= StatsAnalytics.computeTimeline(slice.current);
-    final weekdays = _weekdaysCache ??= StatsAnalytics.computeWeekdays(slice.current);
+    final timeline =
+        _timelineCache ??= StatsAnalytics.computeTimeline(slice.current);
+    final weekdays =
+        _weekdaysCache ??= StatsAnalytics.computeWeekdays(slice.current);
+
+    if (!identical(_cachedCategoriesRef, widget.categories)) {
+      _habitsCache = null;
+      _habitMatrixCache = null;
+      _recapCache = null;
+      _cachedCategoriesRef = widget.categories;
+    }
+    if (!identical(_cachedDailyHrRef, _dailyHr)) {
+      _biometricsCache = null;
+      _healthCorrsCache = null;
+      _recapCache = null;
+      _cachedDailyHrRef = _dailyHr;
+    }
+    if (_cachedRecapPeriod != _recapPeriod) {
+      _recapCache = null;
+      _cachedRecapPeriod = _recapPeriod;
+    }
+
+    final heatmap = (_activeTab == _StatsSubTab.overview)
+        ? (_heatmapCache ??= StatsAnalytics.computeAnnualHeatmap(filteredSorted))
+        : (_heatmapCache ?? const <HeatmapDayCell>[]);
+    final timeOfDay = (_activeTab == _StatsSubTab.overview)
+        ? (_timeOfDayCache ??=
+            StatsAnalytics.computeTimeOfDayMood(slice.current))
+        : (_timeOfDayCache ??
+            const TimeOfDayMoodResult(
+              periods: [],
+              hourly: [],
+              totalTimestampedCheckIns: 0,
+            ));
+    final recovery = (_activeTab == _StatsSubTab.overview)
+        ? (_recoveryCache ??=
+            StatsAnalytics.computeMoodRecovery(slice.current))
+        : (_recoveryCache ??
+            const MoodRecoveryModel(
+              lowDayCount: 0,
+              evaluableLowDays: 0,
+              reboundedCount: 0,
+              reboundProbabilityPct: 0,
+              avgRecoveryDays: null,
+              topRecoveryTags: [],
+            ));
+    final recap = (_activeTab == _StatsSubTab.overview)
+        ? (_recapCache ??= StatsAnalytics.computeRecapDigest(
+            filteredSorted,
+            period: _recapPeriod,
+            categories: widget.categories,
+            dailyHr: _dailyHr,
+          ))
+        : _recapCache;
 
     if (_cachedMinSamples != _minSamples) {
       _driversCache = null;
@@ -150,11 +480,11 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             minSamples: _minSamples,
           ))
         : (_driversCache ?? const <DriverImpactMetric>[]);
+    final coOccurrences = (_activeTab == _StatsSubTab.drivers)
+        ? (_coOccurrenceCache ??=
+            StatsAnalytics.computeTagCoOccurrences(slice.current))
+        : (_coOccurrenceCache ?? const <TagCoOccurrencePair>[]);
 
-    if (!identical(_cachedCategoriesRef, widget.categories)) {
-      _habitsCache = null;
-      _cachedCategoriesRef = widget.categories;
-    }
     final habits = (_activeTab == _StatsSubTab.habitsHr)
         ? (_habitsCache ??= StatsAnalytics.computeHabits(
             slice.current,
@@ -162,11 +492,13 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             slice.spanDays,
           ))
         : (_habitsCache ?? const <HabitInsightMetric>[]);
+    final habitMatrix = (_activeTab == _StatsSubTab.habitsHr)
+        ? (_habitMatrixCache ??= StatsAnalytics.computeHabitCorrelationMatrix(
+            slice.current,
+            widget.categories,
+          ))
+        : (_habitMatrixCache ?? const <HabitCorrelationCell>[]);
 
-    if (!identical(_cachedDailyHrRef, _dailyHr)) {
-      _biometricsCache = null;
-      _cachedDailyHrRef = _dailyHr;
-    }
     final biometrics = (_activeTab == _StatsSubTab.habitsHr)
         ? (_biometricsCache ??= StatsAnalytics.computeBiometrics(
             slice.current,
@@ -181,15 +513,57 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
               slice.startDate,
               slice.endDate,
             ));
+    final healthCorrs = (_activeTab == _StatsSubTab.habitsHr)
+        ? (_healthCorrsCache ??= StatsAnalytics.computeHealthMetricCorrelations(
+            slice.current,
+            dailyHr: _dailyHr,
+          ))
+        : (_healthCorrsCache ?? const <BiometricMetricCorrelation>[]);
 
     final activeHabit = habits.isEmpty
         ? null
-        : habits.where((h) => h.id == _selectedHabitId).firstOrNull ?? habits.first;
+        : habits.where((h) => h.id == _selectedHabitId).firstOrNull ??
+            habits.first;
+
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Statistics'),
         actions: [
+          if (allSorted.isNotEmpty)
+            PopupMenuButton<String>(
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.file_download_outlined),
+              tooltip: 'Export analytics',
+              enabled: !_exporting,
+              onSelected: _exportAnalytics,
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'csv',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.table_chart_outlined, size: 20),
+                    title: Text('Export Analytics (CSV)'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'json',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.data_object_rounded, size: 20),
+                    title: Text('Export Analytics (JSON)'),
+                  ),
+                ),
+              ],
+            ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh biometrics',
@@ -208,20 +582,22 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                     const SizedBox(height: 12),
                     Text(
                       'Log some days to unlock insights!',
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Your mood trajectory, tag drivers, habit correlations, and heart rate stats will appear here.',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+              padding: EdgeInsets.fromLTRB(16, 6, 16, 20 + bottomInset),
               children: [
                 // Global Date Range Filter
                 SizedBox(
@@ -263,19 +639,155 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                     ],
                     selected: {_activeTab},
                     showSelectedIcon: false,
-                    onSelectionChanged: (sel) => setState(() => _activeTab = sel.first),
+                    onSelectionChanged: (sel) =>
+                        setState(() => _activeTab = sel.first),
                   ),
                 ),
+
+                // Global Tag / Emotion Cross-Filter Bar
+                if (_filterOptions.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _buildCrossFilterBar(theme, slice.current.length),
+                ],
                 const SizedBox(height: 14),
 
+                if (_hasActiveCrossFilter && slice.current.isEmpty)
+                  _buildEmptyFilterNotice(theme),
+
                 if (_activeTab == _StatsSubTab.overview)
-                  ..._buildOverviewTab(theme, overview, timeline, weekdays, slice.spanDays),
+                  ..._buildOverviewTab(
+                    theme,
+                    overview,
+                    timeline,
+                    weekdays,
+                    slice.spanDays,
+                    recap,
+                    heatmap,
+                    timeOfDay,
+                    recovery,
+                  ),
                 if (_activeTab == _StatsSubTab.drivers)
-                  ..._buildDriversTab(theme, overview, drivers, slice.current),
+                  ..._buildDriversTab(
+                    theme,
+                    overview,
+                    drivers,
+                    coOccurrences,
+                    slice.current,
+                  ),
                 if (_activeTab == _StatsSubTab.habitsHr)
-                  ..._buildHabitsHrTab(theme, habits, activeHabit, biometrics),
+                  ..._buildHabitsHrTab(
+                    theme,
+                    habits,
+                    activeHabit,
+                    habitMatrix,
+                    biometrics,
+                    healthCorrs,
+                  ),
               ],
             ),
+    );
+  }
+
+  Widget _buildCrossFilterBar(ThemeData theme, int matchingDays) {
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.filter_alt_outlined,
+                size: 15, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 4),
+            Text(
+              _hasActiveCrossFilter
+                  ? 'Cross-filter active · $matchingDays matching days'
+                  : 'Cross-filter by tag or emotion',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: _hasActiveCrossFilter
+                    ? scheme.primary
+                    : scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Spacer(),
+            if (_hasActiveCrossFilter)
+              TextButton(
+                onPressed: _clearCrossFilters,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 26),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Clear', style: TextStyle(fontSize: 12)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 34,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _filterOptions.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (_, idx) {
+              final opt = _filterOptions[idx];
+              final selected = opt.isEmotion
+                  ? _selectedFilterEmotion == opt.label
+                  : _selectedFilterTag == opt.label;
+              return FilterChip(
+                label: Text(
+                  opt.label,
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                avatar: Icon(
+                  opt.isEmotion
+                      ? Icons.mood_outlined
+                      : Icons.local_offer_outlined,
+                  size: 14,
+                ),
+                selected: selected,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onSelected: (_) => _toggleCrossFilter(
+                  tag: opt.isEmotion ? null : opt.label,
+                  emotion: opt.isEmotion ? opt.label : null,
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyFilterNotice(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(Icons.filter_alt_off_outlined,
+                  color: scheme.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'No logged days match the active cross-filter in ${_timeRange.label}.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              TextButton(
+                onPressed: _clearCrossFilters,
+                child: const Text('Reset'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -286,9 +798,19 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     List<MoodTimelinePoint> timeline,
     List<WeekdayMetric> weekdays,
     int spanDays,
+    RecapDigest? recap,
+    List<HeatmapDayCell> heatmap,
+    TimeOfDayMoodResult timeOfDay,
+    MoodRecoveryModel recovery,
   ) {
     final scheme = theme.colorScheme;
     return [
+      // Local Zero-Knowledge Weekly / Monthly Recap Digest Card
+      if (recap != null) ...[
+        _buildRecapDigestCard(theme, recap),
+        const SizedBox(height: 12),
+      ],
+
       // 2x2 KPI Grid
       GridView.count(
         crossAxisCount: 2,
@@ -303,14 +825,18 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             icon: Icons.analytics_rounded,
             accent: scheme.primary,
             title: 'Average Mood',
-            value: overview.totalLogs > 0 ? overview.avgMood.toStringAsFixed(2) : '—',
+            value: overview.totalLogs > 0
+                ? overview.avgMood.toStringAsFixed(2)
+                : '—',
             unit: '/ 5',
             subtitle: overview.moodDelta != null
                 ? '${_formatDelta(overview.moodDelta)} vs prior ${_timeRange.label}'
                 : '${overview.totalLogs} logged days',
             subtitleColor: overview.moodDelta == null
                 ? null
-                : (overview.moodDelta! >= 0 ? const Color(0xFF2DD4BF) : scheme.error),
+                : (overview.moodDelta! >= 0
+                    ? const Color(0xFF2DD4BF)
+                    : scheme.error),
           ),
           _buildKpiCard(
             theme,
@@ -335,7 +861,9 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             icon: Icons.show_chart_rounded,
             accent: scheme.tertiary,
             title: 'Volatility',
-            value: overview.totalLogs > 1 ? overview.moodStdDev.toStringAsFixed(2) : '—',
+            value: overview.totalLogs > 1
+                ? overview.moodStdDev.toStringAsFixed(2)
+                : '—',
             unit: 'σ',
             subtitle: overview.avgIntraDaySwing != null
                 ? 'Intra-day spread ${overview.avgIntraDaySwing!.toStringAsFixed(1)}'
@@ -343,6 +871,10 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
           ),
         ],
       ),
+      const SizedBox(height: 12),
+
+      // Annual 52-Week Mood Heatmap
+      _buildAnnualHeatmapCard(theme, heatmap),
       const SizedBox(height: 12),
 
       // Interactive Mood Trajectory + 7d MA
@@ -362,7 +894,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                       children: [
                         Text(
                           'Mood Trajectory & 7d MA',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                          style: theme.textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         Text(
                           'Touch or drag to inspect exact days',
@@ -383,7 +916,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                     ? Center(
                         child: Text(
                           'Log at least 2 days in this window to view trajectory.',
-                          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                          style: TextStyle(
+                              color: scheme.onSurfaceVariant, fontSize: 13),
                         ),
                       )
                     : _buildTrajectoryChart(theme, timeline),
@@ -392,6 +926,14 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
           ),
         ),
       ),
+      const SizedBox(height: 12),
+
+      // Time-of-Day Mood Curve Card
+      _buildTimeOfDayCard(theme, timeOfDay),
+      const SizedBox(height: 12),
+
+      // Mood Recovery & Rebound Card
+      _buildMoodRecoveryCard(theme, recovery),
       const SizedBox(height: 12),
 
       // Weekday Rhythm Bar Chart
@@ -404,11 +946,13 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             children: [
               Text(
                 'Weekday Rhythm',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
               Text(
                 'Average mood score from Monday to Sunday',
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
               SizedBox(
@@ -431,12 +975,14 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             children: [
               Text(
                 'Mood Distribution',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
               ...MoodScore.values.reversed.map((mood) {
                 final count = overview.distribution[mood.value] ?? 0;
-                final pct = overview.totalLogs > 0 ? count / overview.totalLogs : 0.0;
+                final pct =
+                    overview.totalLogs > 0 ? count / overview.totalLogs : 0.0;
                 final color = widget.palette.getColorForScore(mood.value);
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 5),
@@ -446,7 +992,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                         width: 58,
                         child: Text(
                           mood.label,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 13),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -485,7 +1032,691 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     ];
   }
 
-  Widget _buildTrajectoryChart(ThemeData theme, List<MoodTimelinePoint> timeline) {
+  Widget _buildRecapDigestCard(ThemeData theme, RecapDigest recap) {
+    final scheme = theme.colorScheme;
+    final deltaColor = recap.moodDelta == null
+        ? scheme.onSurfaceVariant
+        : (recap.moodDelta! >= 0 ? const Color(0xFF2DD4BF) : scheme.error);
+
+    return Card(
+      color: scheme.primaryContainer.withValues(alpha: 0.28),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: scheme.primary.withValues(alpha: 0.22)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.auto_awesome_rounded,
+                    size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${recap.period.label} Recap Digest',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        '100% local · ${recap.startDate} → ${recap.endDate}',
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                SegmentedButton<RecapPeriod>(
+                  segments: const [
+                    ButtonSegment(
+                      value: RecapPeriod.weekly,
+                      label: Text('7D', style: TextStyle(fontSize: 11)),
+                    ),
+                    ButtonSegment(
+                      value: RecapPeriod.monthly,
+                      label: Text('30D', style: TextStyle(fontSize: 11)),
+                    ),
+                  ],
+                  selected: {_recapPeriod},
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onSelectionChanged: (sel) =>
+                      setState(() => _recapPeriod = sel.first),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (recap.loggedDays == 0)
+              Text(
+                'No entries logged in this ${recap.period.label.toLowerCase()} window yet.',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              )
+            else ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildDigestPill(
+                    theme,
+                    'Avg ${recap.avgMood.toStringAsFixed(2)}',
+                    recap.moodDelta != null
+                        ? '${_formatDelta(recap.moodDelta)} vs prev'
+                        : '${recap.loggedDays}d',
+                    accent: deltaColor,
+                  ),
+                  _buildDigestPill(
+                    theme,
+                    '${recap.totalCheckIns} check-ins',
+                    'Streak ${recap.currentStreak}d',
+                  ),
+                  if (recap.goalHitRatePct != null)
+                    _buildDigestPill(
+                      theme,
+                      '${recap.goalHitRatePct!.round()}% goals',
+                      'Habit target hit',
+                      accent: const Color(0xFF66BB6A),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (recap.bestDay != null || recap.toughestDay != null)
+                Row(
+                  children: [
+                    if (recap.bestDay != null)
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: widget.onSelectDate != null
+                              ? () => widget.onSelectDate!(recap.bestDay!.date)
+                              : null,
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: scheme.surface.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Peak Day',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: const Color(0xFF2DD4BF),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${recap.bestDay!.date} (${recap.bestDay!.score}/5)',
+                                  style: theme.textTheme.labelMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (recap.bestDay != null && recap.toughestDay != null)
+                      const SizedBox(width: 8),
+                    if (recap.toughestDay != null)
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: widget.onSelectDate != null
+                              ? () =>
+                                  widget.onSelectDate!(recap.toughestDay!.date)
+                              : null,
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: scheme.surface.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Toughest Day',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: scheme.error,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${recap.toughestDay!.date} (${recap.toughestDay!.score}/5)',
+                                  style: theme.textTheme.labelMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              if (recap.topPositiveTags.isNotEmpty ||
+                  recap.topNegativeTags.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ...recap.topPositiveTags.map(
+                      (t) => _buildMiniTagBadge(
+                        theme,
+                        '+ ${t.name}',
+                        const Color(0xFF2DD4BF),
+                      ),
+                    ),
+                    ...recap.topNegativeTags.map(
+                      (t) => _buildMiniTagBadge(
+                        theme,
+                        '− ${t.name}',
+                        scheme.error,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (recap.biometricNote != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(Icons.bedtime_outlined,
+                        size: 15, color: scheme.primary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        recap.biometricNote!,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDigestPill(
+    ThemeData theme,
+    String title,
+    String subtitle, {
+    Color? accent,
+  }) {
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: scheme.surface.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          Text(
+            subtitle,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10.5,
+              color: accent ?? scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniTagBadge(ThemeData theme, String label, Color accent) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: accent.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: accent,
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnnualHeatmapCard(ThemeData theme, List<HeatmapDayCell> cells) {
+    final scheme = theme.colorScheme;
+    const totalWeeks = 52;
+    const cellSize = 11.0;
+    const cellGap = 2.5;
+    final loggedInYear = cells.where((c) => c.score != null).length;
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '52-Week Mood Heatmap',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      '$loggedInYear logged days over the past year',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(5, (idx) {
+                    return Container(
+                      width: 9,
+                      height: 9,
+                      margin: const EdgeInsets.only(left: 2.5),
+                      decoration: BoxDecoration(
+                        color: widget.palette.getColorForScore(idx + 1),
+                        borderRadius: BorderRadius.circular(2.5),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(7, (d) {
+                      final show = d == 0 || d == 2 || d == 4;
+                      const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+                      return SizedBox(
+                        height: cellSize + cellGap,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            show ? names[d] : '',
+                            style: TextStyle(
+                              fontSize: 9,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: Row(
+                      children: List.generate(totalWeeks, (w) {
+                        final baseIdx = w * 7;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: cellGap),
+                          child: Column(
+                            children: List.generate(7, (d) {
+                              final idx = baseIdx + d;
+                              if (idx >= cells.length) {
+                                return const SizedBox(
+                                    width: cellSize, height: cellSize);
+                              }
+                              final cell = cells[idx];
+                              final color = cell.isInFuture
+                                  ? Colors.transparent
+                                  : (cell.score != null
+                                      ? widget.palette
+                                          .getColorForScore(cell.score!)
+                                      : scheme.surfaceContainerHighest
+                                          .withValues(alpha: 0.55));
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: cellGap),
+                                child: Tooltip(
+                                  message: cell.score != null
+                                      ? '${cell.date}: ${MoodScore.fromValue(cell.score!).label} (${cell.score}/5)'
+                                      : cell.date,
+                                  child: GestureDetector(
+                                    onTap: (cell.score != null &&
+                                            widget.onSelectDate != null)
+                                        ? () => widget.onSelectDate!(cell.date)
+                                        : null,
+                                    child: Container(
+                                      width: cellSize,
+                                      height: cellSize,
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        borderRadius:
+                                            BorderRadius.circular(2.5),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTimeOfDayCard(ThemeData theme, TimeOfDayMoodResult result) {
+    final scheme = theme.colorScheme;
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Time-of-Day Mood Curve',
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        result.hasData
+                            ? 'From ${result.totalTimestampedCheckIns} timestamped check-ins'
+                            : 'Check-in timestamps unlock morning-to-night mood curves',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                if (result.hasData &&
+                    StatsAnalytics.isLowSampleSize(
+                        result.totalTimestampedCheckIns))
+                  _buildLowSampleBadge(theme, result.totalTimestampedCheckIns),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (!result.hasData)
+              Text(
+                'Log new mood check-ins to record time-of-day patterns across morning, midday, afternoon, evening, and night.',
+                style:
+                    TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+              )
+            else
+              SizedBox(
+                height: 175,
+                child: BarChart(
+                  BarChartData(
+                    minY: 0,
+                    maxY: 5.3,
+                    gridData: FlGridData(
+                      show: true,
+                      drawVerticalLine: false,
+                      horizontalInterval: 1,
+                      getDrawingHorizontalLine: (_) => FlLine(
+                        color: scheme.outlineVariant.withValues(alpha: 0.3),
+                        strokeWidth: 1,
+                        dashArray: const [4, 4],
+                      ),
+                    ),
+                    borderData: FlBorderData(show: false),
+                    titlesData: FlTitlesData(
+                      topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          interval: 1,
+                          reservedSize: 22,
+                          getTitlesWidget: (v, _) => v <= 5
+                              ? Text(
+                                  '${v.toInt()}',
+                                  style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: scheme.onSurfaceVariant),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 30,
+                          getTitlesWidget: (v, _) {
+                            final i = v.toInt();
+                            if (i < 0 || i >= result.periods.length) {
+                              return const SizedBox.shrink();
+                            }
+                            final b = result.periods[i];
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    b.label,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: b.count > 0
+                                          ? scheme.onSurface
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  Text(
+                                    'n=${b.count}',
+                                    style: TextStyle(
+                                      fontSize: 8.5,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    barTouchData: BarTouchData(
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipColor: (_) => scheme.surfaceContainerHigh,
+                        getTooltipItem: (group, _, rod, __) {
+                          final b = result.periods[group.x];
+                          return BarTooltipItem(
+                            '${b.label} (${b.hourRangeLabel})\nAvg: ${b.count > 0 ? b.avgMood.toStringAsFixed(2) : "—"} (n=${b.count})',
+                            TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    barGroups: List.generate(result.periods.length, (i) {
+                      final b = result.periods[i];
+                      final color = b.count > 0
+                          ? widget.palette
+                              .getColorForScore(b.avgMood.round().clamp(1, 5))
+                              .withValues(alpha: b.isLowSample ? 0.65 : 1.0)
+                          : scheme.surfaceContainerHighest;
+                      return BarChartGroupData(
+                        x: i,
+                        barRods: [
+                          BarChartRodData(
+                            toY: b.count > 0 ? b.avgMood : 0.15,
+                            width: 26,
+                            color: color,
+                            borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(8)),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMoodRecoveryCard(ThemeData theme, MoodRecoveryModel recovery) {
+    final scheme = theme.colorScheme;
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mood Recovery & Rebound',
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'Rebound from low days (≤2) to good (≥4) within 1–2 days',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                if (recovery.evaluableLowDays > 0 && recovery.isLowSample)
+                  _buildLowSampleBadge(theme, recovery.evaluableLowDays),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (recovery.evaluableLowDays == 0)
+              Text(
+                recovery.lowDayCount == 0
+                    ? 'No low mood days (score ≤ 2) in this period — steady sailing!'
+                    : 'Log follow-up days after low mood days to model your rebound rate.',
+                style:
+                    TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+              )
+            else ...[
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+                childAspectRatio: 2.2,
+                children: [
+                  _buildCompactTile(
+                    theme,
+                    '1–2d Rebound Rate',
+                    '${recovery.reboundProbabilityPct.round()}%',
+                    '${recovery.reboundedCount} of ${recovery.evaluableLowDays} low days',
+                  ),
+                  _buildCompactTile(
+                    theme,
+                    'Avg Recovery Time',
+                    recovery.avgRecoveryDays != null
+                        ? '${recovery.avgRecoveryDays!.toStringAsFixed(1)} days'
+                        : '—',
+                    '${recovery.lowDayCount} total low days',
+                  ),
+                ],
+              ),
+              if (recovery.topRecoveryTags.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Top Rebound-Associated Tags',
+                  style: theme.textTheme.labelMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: recovery.topRecoveryTags.map((t) {
+                    return Chip(
+                      label: Text(
+                        '${t.name} · ${t.reboundRatePct.round()}% (${t.reboundCount}/${t.totalLowWindowCount})',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      backgroundColor: const Color(0xFF2DD4BF)
+                          .withValues(alpha: 0.16),
+                      side: BorderSide(
+                        color: const Color(0xFF2DD4BF).withValues(alpha: 0.45),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    );
+                  }).toList(),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTrajectoryChart(
+    ThemeData theme,
+    List<MoodTimelinePoint> timeline,
+  ) {
     final scheme = theme.colorScheme;
     final dailySpots = <FlSpot>[];
     final maSpots = <FlSpot>[];
@@ -518,7 +1749,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
           topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
@@ -537,14 +1769,19 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
               reservedSize: 22,
               getTitlesWidget: (val, _) {
                 final idx = val.round();
-                if (idx < 0 || idx >= timeline.length) return const SizedBox.shrink();
+                if (idx < 0 || idx >= timeline.length) {
+                  return const SizedBox.shrink();
+                }
                 final d = timeline[idx].date;
-                final short = d.length >= 10 ? '${d.substring(5, 7)}/${d.substring(8, 10)}' : d;
+                final short = d.length >= 10
+                    ? '${d.substring(5, 7)}/${d.substring(8, 10)}'
+                    : d;
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     short,
-                    style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                    style:
+                        TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
                   ),
                 );
               },
@@ -572,7 +1809,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 if (entry.key > 0) return null;
                 final idx = spot.x.round().clamp(0, timeline.length - 1);
                 final pt = timeline[idx];
-                final maText = pt.ma7 != null ? '\n7d MA: ${pt.ma7!.toStringAsFixed(2)}' : '';
+                final maText =
+                    pt.ma7 != null ? '\n7d MA: ${pt.ma7!.toStringAsFixed(2)}' : '';
                 return LineTooltipItem(
                   '${pt.date}\nMood: ${pt.score}/5 (${MoodScore.fromValue(pt.score).label})$maText',
                   TextStyle(
@@ -595,7 +1833,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             dotData: FlDotData(
               show: timeline.length <= 35,
               getDotPainter: (spot, _, __, idx) {
-                final score = timeline[idx.clamp(0, timeline.length - 1)].score;
+                final score =
+                    timeline[idx.clamp(0, timeline.length - 1)].score;
                 return FlDotCirclePainter(
                   radius: 3.5,
                   color: widget.palette.getColorForScore(score),
@@ -649,7 +1888,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
           topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
@@ -658,7 +1898,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
               getTitlesWidget: (v, _) => v <= 5
                   ? Text(
                       '${v.toInt()}',
-                      style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+                      style: TextStyle(
+                          fontSize: 10.5, color: scheme.onSurfaceVariant),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -669,7 +1910,9 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
               reservedSize: 22,
               getTitlesWidget: (v, _) {
                 final i = v.toInt();
-                if (i < 0 || i >= weekdays.length) return const SizedBox.shrink();
+                if (i < 0 || i >= weekdays.length) {
+                  return const SizedBox.shrink();
+                }
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
@@ -714,7 +1957,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 toY: w.count > 0 ? w.avg : 0.15,
                 width: 22,
                 color: color,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(8)),
               ),
             ],
           );
@@ -728,13 +1972,15 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     ThemeData theme,
     StatsOverviewMetrics overview,
     List<DriverImpactMetric> drivers,
+    List<TagCoOccurrencePair> coOccurrences,
     List<DayEntry> currentEntries,
   ) {
     final scheme = theme.colorScheme;
 
     final filtered = _nextDayCarryover
         ? (drivers.where((d) => d.nextDayDelta != null).toList()
-          ..sort((a, b) => (b.nextDayDelta ?? 0).compareTo(a.nextDayDelta ?? 0)))
+          ..sort(
+              (a, b) => (b.nextDayDelta ?? 0).compareTo(a.nextDayDelta ?? 0)))
         : drivers;
 
     final boosters = filtered
@@ -753,22 +1999,25 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
         : math.max(
             0.4,
             filtered
-                .map((d) => (_nextDayCarryover ? (d.nextDayDelta ?? 0) : d.delta).abs())
+                .map((d) =>
+                    (_nextDayCarryover ? (d.nextDayDelta ?? 0) : d.delta).abs())
                 .reduce(math.max),
           );
 
     // Frequent tags count
-    final tagCounts = <String, int>{};
+    final tagCounts = <String, ({bool isEmotion, int count})>{};
     for (final e in currentEntries) {
-      for (final t in {...e.tags, ...e.emotions}) {
-        final clean = t.trim();
-        if (clean.isNotEmpty) {
-          tagCounts[clean] = (tagCounts[clean] ?? 0) + 1;
-        }
+      for (final t in e.tags.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
+        final prev = tagCounts[t];
+        tagCounts[t] = (isEmotion: false, count: (prev?.count ?? 0) + 1);
+      }
+      for (final em in e.emotions.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
+        final prev = tagCounts[em];
+        tagCounts[em] = (isEmotion: true, count: (prev?.count ?? 0) + 1);
       }
     }
     final sortedTags = tagCounts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+      ..sort((a, b) => b.value.count.compareTo(a.value.count));
 
     return [
       // Timing Mode + Min Samples Strip
@@ -786,7 +2035,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 ],
                 selected: {_nextDayCarryover},
                 showSelectedIcon: false,
-                onSelectionChanged: (sel) => setState(() => _nextDayCarryover = sel.first),
+                onSelectionChanged: (sel) =>
+                    setState(() => _nextDayCarryover = sel.first),
               ),
               const SizedBox(height: 10),
               Row(
@@ -794,11 +2044,12 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 children: [
                   Text(
                     'Min sample size',
-                    style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                   Wrap(
                     spacing: 6,
-                    children: [1, 2, 3, 5].map((n) {
+                    children: [1, 2, 3, 5, 7].map((n) {
                       return ChoiceChip(
                         label: Text('n≥$n', style: const TextStyle(fontSize: 11.5)),
                         selected: _minSamples == n,
@@ -828,35 +2079,47 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 _nextDayCarryover
                     ? 'Next-Day Carryover Impact'
                     : 'Mood Boosters & Drainers',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
               Text(
-                'Delta from baseline (${overview.avgMood.toStringAsFixed(2)}) for tags with n ≥ $_minSamples',
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                'Delta from baseline (${overview.avgMood.toStringAsFixed(2)}) · two-tailed p-values · n < 7 muted',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
               if (filtered.isEmpty)
                 Text(
                   'Not enough repeated tags in this range yet. Lower min samples or log more days.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                  style:
+                      TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
               else ...[
                 if (boosters.isNotEmpty) ...[
-                  _buildDriverSectionTitle(theme, 'Top Boosters', const Color(0xFF2DD4BF), Icons.trending_up_rounded),
+                  _buildDriverSectionTitle(theme, 'Top Boosters',
+                      const Color(0xFF2DD4BF), Icons.trending_up_rounded),
                   const SizedBox(height: 8),
-                  ...boosters.map((d) => _buildDriverRow(theme, d, maxAbsDelta, true)),
+                  ...boosters
+                      .map((d) => _buildDriverRow(theme, d, maxAbsDelta, true)),
                 ],
-                if (boosters.isNotEmpty && drainers.isNotEmpty) const SizedBox(height: 14),
+                if (boosters.isNotEmpty && drainers.isNotEmpty)
+                  const SizedBox(height: 14),
                 if (drainers.isNotEmpty) ...[
-                  _buildDriverSectionTitle(theme, 'Mood Drainers', scheme.error, Icons.trending_down_rounded),
+                  _buildDriverSectionTitle(theme, 'Mood Drainers', scheme.error,
+                      Icons.trending_down_rounded),
                   const SizedBox(height: 8),
-                  ...drainers.map((d) => _buildDriverRow(theme, d, maxAbsDelta, false)),
+                  ...drainers.map(
+                      (d) => _buildDriverRow(theme, d, maxAbsDelta, false)),
                 ],
               ],
             ],
           ),
         ),
       ),
+      const SizedBox(height: 12),
+
+      // Tag Co-Occurrence Pairs Card
+      _buildTagCoOccurrenceCard(theme, coOccurrences),
       const SizedBox(height: 12),
 
       // Frequent Tags & Emotions
@@ -869,26 +2132,39 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             children: [
               Text(
                 'Frequent Tags & Emotions',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                'Tap any chip to cross-filter all statistics',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
               if (sortedTags.isEmpty)
                 Text(
                   'No tags logged in this period.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                  style:
+                      TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
               else
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: sortedTags.take(24).map((e) {
-                    return Chip(
-                      label: Text('${e.key} (${e.value})', style: const TextStyle(fontSize: 12)),
-                      backgroundColor: scheme.secondaryContainer,
+                    final isSelected = e.value.isEmotion
+                        ? _selectedFilterEmotion == e.key
+                        : _selectedFilterTag == e.key;
+                    return FilterChip(
+                      label: Text('${e.key} (${e.value.count})',
+                          style: const TextStyle(fontSize: 12)),
+                      selected: isSelected,
                       visualDensity: VisualDensity.compact,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: -3),
+                      onSelected: (_) => _toggleCrossFilter(
+                        tag: e.value.isEmotion ? null : e.key,
+                        emotion: e.value.isEmotion ? e.key : null,
+                      ),
                     );
                   }).toList(),
                 ),
@@ -899,14 +2175,20 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     ];
   }
 
-  Widget _buildDriverSectionTitle(ThemeData theme, String title, Color color, IconData icon) {
+  Widget _buildDriverSectionTitle(
+    ThemeData theme,
+    String title,
+    Color color,
+    IconData icon,
+  ) {
     return Row(
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 6),
         Text(
           title,
-          style: theme.textTheme.labelLarge?.copyWith(color: color, fontWeight: FontWeight.bold),
+          style: theme.textTheme.labelLarge
+              ?.copyWith(color: color, fontWeight: FontWeight.bold),
         ),
       ],
     );
@@ -921,51 +2203,184 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     final scheme = theme.colorScheme;
     final val = _nextDayCarryover ? (driver.nextDayDelta ?? 0) : driver.delta;
     final count = _nextDayCarryover ? driver.nextDayCount : driver.count;
-    final avg = _nextDayCarryover ? (driver.nextDayAvg ?? driver.avg) : driver.avg;
+    final avg =
+        _nextDayCarryover ? (driver.nextDayAvg ?? driver.avg) : driver.avg;
+    final pVal = _nextDayCarryover ? driver.nextDayPValue : driver.pValue;
+    final isLow = _nextDayCarryover
+        ? driver.isNextDayLowSample
+        : driver.isLowSample;
+    final isSignificant = pVal != null && pVal < 0.05 && !isLow;
     final ratio = (val.abs() / maxAbsDelta).clamp(0.06, 1.0);
     final accent = positive ? const Color(0xFF2DD4BF) : scheme.error;
     final rText = !_nextDayCarryover && driver.pearsonR != null
-        ? ' · r=${driver.pearsonR! >= 0 ? '+' : ''}${driver.pearsonR!.toStringAsFixed(2)}'
+        ? ' · r=${_formatR(driver.pearsonR)}'
         : '';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  driver.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+    return Opacity(
+      opacity: isLow ? 0.68 : 1.0,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          driver.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 13.5),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      if (pVal != null)
+                        _buildPValueBadge(theme, pVal, isSignificant),
+                      if (isLow) ...[
+                        const SizedBox(width: 4),
+                        _buildLowSampleBadge(theme, count),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-              Text(
-                '${_formatDelta(val)}  (avg ${avg.toStringAsFixed(1)}, n=$count$rText)',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 8),
+                Text(
+                  '${_formatDelta(val)} (avg ${avg.toStringAsFixed(1)}, n=$count$rText)',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: accent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: 8,
-              backgroundColor: scheme.surfaceContainerHighest,
-              color: accent,
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 5),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 8,
+                backgroundColor: scheme.surfaceContainerHighest,
+                color: isLow ? accent.withValues(alpha: 0.55) : accent,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTagCoOccurrenceCard(
+    ThemeData theme,
+    List<TagCoOccurrencePair> pairs,
+  ) {
+    final scheme = theme.colorScheme;
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tag Co-Occurrence Pairs',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            Text(
+              'Tags & emotions most frequently logged together',
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            if (pairs.isEmpty)
+              Text(
+                'Log days with multiple tags or emotions to reveal co-occurrence pairs.',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              )
+            else
+              ...pairs.take(8).map((pair) {
+                final moodColor = widget.palette
+                    .getColorForScore(pair.avgMood.round().clamp(1, 5));
+                final deltaColor = pair.delta >= 0
+                    ? const Color(0xFF2DD4BF)
+                    : scheme.error;
+                return Opacity(
+                  opacity: pair.isLowSample ? 0.72 : 1.0,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: moodColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${pair.tagA}  +  ${pair.tagB}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                          if (pair.isLowSample) ...[
+                            _buildLowSampleBadge(theme, pair.count),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(
+                            '${pair.count}× · ${pair.avgMood.toStringAsFixed(1)}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _formatDelta(pair.delta),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: deltaColor,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+          ],
+        ),
       ),
     );
   }
@@ -975,7 +2390,9 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     ThemeData theme,
     List<HabitInsightMetric> habits,
     HabitInsightMetric? activeHabit,
+    List<HabitCorrelationCell> habitMatrix,
     BiometricSummaryMetrics biometrics,
+    List<BiometricMetricCorrelation> healthCorrs,
   ) {
     final scheme = theme.colorScheme;
 
@@ -992,17 +2409,23 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 children: [
                   Icon(Icons.checklist_rounded, color: scheme.primary, size: 20),
                   const SizedBox(width: 8),
-                  Text(
-                    'Habit Volume & Mood Impact',
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  Expanded(
+                    child: Text(
+                      'Habit Volume & Mood Impact',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
                   ),
+                  if (activeHabit != null && activeHabit.isLowSample)
+                    _buildLowSampleBadge(theme, activeHabit.activeDays),
                 ],
               ),
               const SizedBox(height: 10),
               if (activeHabit == null)
                 Text(
                   'Create Counter or Duration habits in Settings → Tags & Categories and log days to view habit insights.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                  style:
+                      TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
               else ...[
                 Wrap(
@@ -1038,16 +2461,20 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                     ),
                     _buildCompactTile(
                       theme,
-                      'Completion',
-                      '${activeHabit.completionPct.round()}%',
-                      'Streak ${activeHabit.currentStreak}d (Best ${activeHabit.bestStreak}d)',
+                      activeHabit.hasGoal ? 'Goal Hit Rate' : 'Completion',
+                      activeHabit.hasGoal && activeHabit.goalHitPct != null
+                          ? '${activeHabit.goalHitPct!.round()}%'
+                          : '${activeHabit.completionPct.round()}%',
+                      activeHabit.hasGoal
+                          ? 'Target ${StatsAnalytics.formatHabitValue(activeHabit.goalValue!, activeHabit.type, activeHabit.unit)}/${activeHabit.goalPeriod == 'weekly' ? 'wk' : 'd'}'
+                          : 'Streak ${activeHabit.currentStreak}d (Best ${activeHabit.bestStreak}d)',
                     ),
                     _buildCompactTile(
                       theme,
                       'Mood Delta',
                       _formatDelta(activeHabit.moodDelta),
                       activeHabit.pearsonR != null
-                          ? 'Dosage r = ${activeHabit.pearsonR! >= 0 ? '+' : ''}${activeHabit.pearsonR!.toStringAsFixed(2)}'
+                          ? 'r=${_formatR(activeHabit.pearsonR)} · ${StatsAnalytics.formatPValue(activeHabit.pValue)}'
                           : 'Need more logs for r',
                     ),
                     _buildCompactTile(
@@ -1058,15 +2485,44 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                         activeHabit.type,
                         activeHabit.unit,
                       ),
-                      activeHabit.type == CategoryType.duration ? 'Duration habit' : 'Counter habit',
+                      'Streak ${activeHabit.currentStreak}d (Best ${activeHabit.bestStreak}d)',
                     ),
                   ],
                 ),
+
+                // Habit Daily Timeline + Goal Target Line
+                if (activeHabit.dailyPoints.length >= 2) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Daily Habit Timeline',
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      if (activeHabit.hasGoal)
+                        _buildLegendDot(
+                          const Color(0xFF2DD4BF),
+                          activeHabit.goalPeriod == 'weekly'
+                              ? 'Daily Pace Target'
+                              : 'Goal Target',
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 165,
+                    child: _buildHabitTimelineChart(theme, activeHabit),
+                  ),
+                ],
+
                 if (activeHabit.dosageTiers.length >= 2) ...[
                   const SizedBox(height: 14),
                   Text(
                     'Dosage Tier vs. Average Mood',
-                    style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
+                    style: theme.textTheme.labelLarge
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
                   SizedBox(
@@ -1081,6 +2537,12 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
       ),
       const SizedBox(height: 12),
 
+      // Section A2: Habit × Habit Correlation Matrix
+      if (habitMatrix.isNotEmpty) ...[
+        _buildHabitCorrelationMatrixCard(theme, habitMatrix),
+        const SizedBox(height: 12),
+      ],
+
       // Section B: Daily Heart Rate × Mood Card
       Card(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -1094,11 +2556,13 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.favorite_rounded, color: Color(0xFFEF5350), size: 20),
+                      const Icon(Icons.favorite_rounded,
+                          color: Color(0xFFEF5350), size: 20),
                       const SizedBox(width: 8),
                       Text(
                         'Heart Rate & Mood',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),
@@ -1116,7 +2580,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                   _loadingHr
                       ? 'Loading daily heart rate history...'
                       : 'No daily heart rate history in this range yet. Pair your Wear OS watch or BLE monitor in the Heart Rate tab.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                  style:
+                      TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
               else ...[
                 GridView.count(
@@ -1132,7 +2597,7 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                       'Avg Resting (p10)',
                       '${biometrics.avgRestingBpm.round()} bpm',
                       biometrics.restingVsMoodR != null
-                          ? 'vs Mood r = ${biometrics.restingVsMoodR! >= 0 ? '+' : ''}${biometrics.restingVsMoodR!.toStringAsFixed(2)}'
+                          ? 'r=${_formatR(biometrics.restingVsMoodR)} · ${StatsAnalytics.formatPValue(biometrics.restingVsMoodPValue)}'
                           : '${biometrics.overlapDays} matched days',
                     ),
                     _buildCompactTile(
@@ -1140,7 +2605,7 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                       'Avg Daily BPM',
                       '${biometrics.avgDailyBpm.round()} bpm',
                       biometrics.avgVsMoodR != null
-                          ? 'vs Mood r = ${biometrics.avgVsMoodR! >= 0 ? '+' : ''}${biometrics.avgVsMoodR!.toStringAsFixed(2)}'
+                          ? 'r=${_formatR(biometrics.avgVsMoodR)} · ${StatsAnalytics.formatPValue(biometrics.avgVsMoodPValue)}'
                           : '${biometrics.daysWithHr} HR days',
                     ),
                     _buildCompactTile(
@@ -1164,7 +2629,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                     children: [
                       Text(
                         'Daily Resting / Avg / Max BPM',
-                        style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       Row(
                         children: [
@@ -1183,12 +2649,877 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                     child: _buildBiometricsChart(theme, biometrics.dailyJoined),
                   ),
                 ],
+
+                // HR Zones Stacked Bar Chart
+                if (biometrics.dailyJoined.any((d) => d.totalZoneMin > 0)) ...[
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'HR Zones Breakdown (min/day)',
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    children: [
+                      _buildLegendDot(const Color(0xFF2DD4BF), 'Resting'),
+                      _buildLegendDot(const Color(0xFF38BDF8), 'Light'),
+                      _buildLegendDot(const Color(0xFFFFA726), 'Cardio'),
+                      _buildLegendDot(const Color(0xFFEF5350), 'Peak'),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 175,
+                    child: _buildHrZonesStackedChart(
+                      theme,
+                      biometrics.dailyJoined,
+                    ),
+                  ),
+                ],
+
+                // BPM × Mood Scatter + Regression Line
+                if (biometrics.overlapDays >= 2) ...[
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'BPM × Mood Scatter & Trend',
+                              style: theme.textTheme.labelLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              _scatterUseRestingBpm
+                                  ? 'r=${_formatR(biometrics.restingVsMoodR)} · ${StatsAnalytics.formatPValue(biometrics.restingVsMoodPValue)} · n=${biometrics.overlapDays}'
+                                  : 'r=${_formatR(biometrics.avgVsMoodR)} · ${StatsAnalytics.formatPValue(biometrics.avgVsMoodPValue)} · n=${biometrics.overlapDays}',
+                              style: theme.textTheme.labelSmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            label: Text('Avg', style: TextStyle(fontSize: 10.5)),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            label:
+                                Text('Rest', style: TextStyle(fontSize: 10.5)),
+                          ),
+                        ],
+                        selected: {_scatterUseRestingBpm},
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onSelectionChanged: (sel) =>
+                            setState(() => _scatterUseRestingBpm = sel.first),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 180,
+                    child: _buildBpmMoodScatterChart(theme, biometrics),
+                  ),
+                ],
               ],
             ],
           ),
         ),
       ),
+      const SizedBox(height: 12),
+
+      // Section C: Sleep / Steps / HRV (RMSSD) × Mood Correlation Cards
+      _buildHealthCorrelationsCard(theme, healthCorrs),
     ];
+  }
+
+  Widget _buildHabitTimelineChart(ThemeData theme, HabitInsightMetric habit) {
+    final scheme = theme.colorScheme;
+    final pts = habit.dailyPoints;
+    final spots = <FlSpot>[];
+    double maxVal = 1.0;
+    for (int i = 0; i < pts.length; i++) {
+      spots.add(FlSpot(i.toDouble(), pts[i].value));
+      if (pts[i].value > maxVal) maxVal = pts[i].value;
+    }
+
+    double? targetLineY;
+    String? targetLabel;
+    if (habit.hasGoal && habit.goalValue != null) {
+      if (habit.goalPeriod == 'daily') {
+        targetLineY = habit.goalValue!;
+        targetLabel =
+            'Goal ${StatsAnalytics.formatHabitValue(targetLineY, habit.type, habit.unit)}';
+      } else if (habit.goalPeriod == 'weekly') {
+        targetLineY = habit.goalValue! / 7.0;
+        targetLabel =
+            'Pace ${StatsAnalytics.formatHabitValue(targetLineY, habit.type, habit.unit)}/d';
+      }
+      if (targetLineY != null && targetLineY > maxVal) {
+        maxVal = targetLineY;
+      }
+    }
+
+    final step = math.max(1, (pts.length / 4).ceil());
+
+    return LineChart(
+      LineChartData(
+        minY: 0,
+        maxY: maxVal * 1.18,
+        minX: 0,
+        maxX: math.max(1.0, (pts.length - 1).toDouble()),
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          getDrawingHorizontalLine: (_) => FlLine(
+            color: scheme.outlineVariant.withValues(alpha: 0.3),
+            strokeWidth: 1,
+            dashArray: const [4, 4],
+          ),
+        ),
+        borderData: FlBorderData(show: false),
+        extraLinesData: ExtraLinesData(
+          horizontalLines: [
+            if (targetLineY != null)
+              HorizontalLine(
+                y: targetLineY,
+                color: const Color(0xFF2DD4BF),
+                strokeWidth: 1.8,
+                dashArray: const [6, 4],
+                label: HorizontalLineLabel(
+                  show: true,
+                  alignment: Alignment.topRight,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF2DD4BF),
+                  ),
+                  labelResolver: (_) => targetLabel ?? 'Goal',
+                ),
+              ),
+          ],
+        ),
+        titlesData: FlTitlesData(
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 34,
+              getTitlesWidget: (v, _) => Text(
+                v == v.roundToDouble()
+                    ? '${v.round()}'
+                    : v.toStringAsFixed(1),
+                style:
+                    TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              interval: step.toDouble(),
+              reservedSize: 22,
+              getTitlesWidget: (v, _) {
+                final idx = v.round();
+                if (idx < 0 || idx >= pts.length) {
+                  return const SizedBox.shrink();
+                }
+                final d = pts[idx].date;
+                final short = d.length >= 10
+                    ? '${d.substring(5, 7)}/${d.substring(8, 10)}'
+                    : d;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    short,
+                    style:
+                        TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        lineTouchData: LineTouchData(
+          touchTooltipData: LineTouchTooltipData(
+            getTooltipColor: (_) => scheme.surfaceContainerHigh,
+            getTooltipItems: (touched) {
+              return touched.map((s) {
+                final idx = s.x.round().clamp(0, pts.length - 1);
+                final pt = pts[idx];
+                final valText = StatsAnalytics.formatHabitValue(
+                  pt.value,
+                  habit.type,
+                  habit.unit,
+                );
+                return LineTooltipItem(
+                  '${pt.date}\n$valText · Mood ${pt.mood}/5',
+                  TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                );
+              }).toList();
+            },
+          ),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: spots,
+            isCurved: true,
+            curveSmoothness: 0.2,
+            color: scheme.primary,
+            barWidth: 2.2,
+            dotData: FlDotData(
+              show: pts.length <= 35,
+              getDotPainter: (spot, _, __, idx) {
+                final pt = pts[idx.clamp(0, pts.length - 1)];
+                return FlDotCirclePainter(
+                  radius: pt.metGoal ? 3.8 : 2.8,
+                  color: pt.metGoal ? const Color(0xFF2DD4BF) : scheme.primary,
+                  strokeWidth: 1,
+                  strokeColor: scheme.surface,
+                );
+              },
+            ),
+            belowBarData: BarAreaData(
+              show: true,
+              color: scheme.primary.withValues(alpha: 0.14),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHabitCorrelationMatrixCard(
+    ThemeData theme,
+    List<HabitCorrelationCell> matrix,
+  ) {
+    final scheme = theme.colorScheme;
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.grid_on_rounded, color: scheme.tertiary, size: 19),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Habit × Habit Correlation Matrix',
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'Pairwise Pearson r with two-tailed p-values',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ...matrix.take(10).map((cell) {
+              final r = cell.pearsonR;
+              final accent = r == null
+                  ? scheme.outline
+                  : (r >= 0 ? const Color(0xFF2DD4BF) : scheme.error);
+              final sig =
+                  cell.pValue != null && cell.pValue! < 0.05 && !cell.isLowSample;
+              return Opacity(
+                opacity: cell.isLowSample ? 0.7 : 1.0,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${cell.habitAName}  ×  ${cell.habitBName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                          if (cell.pValue != null) ...[
+                            _buildPValueBadge(theme, cell.pValue!, sig),
+                            const SizedBox(width: 5),
+                          ],
+                          if (cell.isLowSample) ...[
+                            _buildLowSampleBadge(theme, cell.sampleCount),
+                            const SizedBox(width: 5),
+                          ],
+                          Text(
+                            'r=${_formatR(r)} (n=${cell.sampleCount})',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: LinearProgressIndicator(
+                          value: (r?.abs() ?? 0.0).clamp(0.04, 1.0),
+                          minHeight: 7,
+                          backgroundColor: scheme.surfaceContainerHighest,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHrZonesStackedChart(
+    ThemeData theme,
+    List<BiometricDayJoined> days,
+  ) {
+    final scheme = theme.colorScheme;
+    final visible = days.length > 21 ? days.sublist(days.length - 21) : days;
+    double maxY = 10.0;
+    for (final d in visible) {
+      if (d.totalZoneMin > maxY) maxY = d.totalZoneMin;
+    }
+
+    final step = math.max(1, (visible.length / 4).ceil());
+    return BarChart(
+      BarChartData(
+        minY: 0,
+        maxY: maxY * 1.15,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          getDrawingHorizontalLine: (_) => FlLine(
+            color: scheme.outlineVariant.withValues(alpha: 0.3),
+            strokeWidth: 1,
+            dashArray: const [4, 4],
+          ),
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 34,
+              getTitlesWidget: (v, _) => Text(
+                '${v.round()}m',
+                style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 22,
+              getTitlesWidget: (v, _) {
+                final i = v.toInt();
+                if (i < 0 || i >= visible.length || i % step != 0) {
+                  return const SizedBox.shrink();
+                }
+                final d = visible[i].date;
+                final short = d.length >= 10
+                    ? '${d.substring(5, 7)}/${d.substring(8, 10)}'
+                    : d;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    short,
+                    style:
+                        TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        barTouchData: BarTouchData(
+          touchTooltipData: BarTouchTooltipData(
+            getTooltipColor: (_) => scheme.surfaceContainerHigh,
+            getTooltipItem: (group, _, rod, __) {
+              final d = visible[group.x];
+              return BarTooltipItem(
+                '${d.date}\nRest ${d.zoneRestingMin.round()}m · Light ${d.zoneLightMin.round()}m\nCardio ${d.zoneCardioMin.round()}m · Peak ${d.zonePeakMin.round()}m',
+                TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              );
+            },
+          ),
+        ),
+        barGroups: List.generate(visible.length, (i) {
+          final d = visible[i];
+          final z1 = d.zoneRestingMin;
+          final z2 = z1 + d.zoneLightMin;
+          final z3 = z2 + d.zoneCardioMin;
+          final z4 = z3 + d.zonePeakMin;
+          return BarChartGroupData(
+            x: i,
+            barRods: [
+              BarChartRodData(
+                toY: z4,
+                width: visible.length > 14 ? 9 : 16,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(5)),
+                rodStackItems: [
+                  if (d.zoneRestingMin > 0)
+                    BarChartRodStackItem(0, z1, const Color(0xFF2DD4BF)),
+                  if (d.zoneLightMin > 0)
+                    BarChartRodStackItem(z1, z2, const Color(0xFF38BDF8)),
+                  if (d.zoneCardioMin > 0)
+                    BarChartRodStackItem(z2, z3, const Color(0xFFFFA726)),
+                  if (d.zonePeakMin > 0)
+                    BarChartRodStackItem(z3, z4, const Color(0xFFEF5350)),
+                ],
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildBpmMoodScatterChart(
+    ThemeData theme,
+    BiometricSummaryMetrics biometrics,
+  ) {
+    final scheme = theme.colorScheme;
+    final matched =
+        biometrics.dailyJoined.where((d) => d.mood != null).toList();
+    if (matched.length < 2) {
+      return Center(
+        child: Text(
+          'Need at least 2 overlapping HR + mood days.',
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+        ),
+      );
+    }
+
+    final points = matched
+        .map((d) => (
+              date: d.date,
+              x: _scatterUseRestingBpm ? d.restingBpm.toDouble() : d.avgBpm,
+              mood: d.mood!,
+            ))
+        .toList()
+      ..sort((a, b) => a.x.compareTo(b.x));
+
+    final minX = points.first.x;
+    final maxX = points.last.x;
+    final padX = math.max(4.0, (maxX - minX) * 0.12);
+    final regression = _scatterUseRestingBpm
+        ? biometrics.restingBpmRegression
+        : biometrics.avgBpmRegression;
+
+    final scatterSpots =
+        points.map((pt) => FlSpot(pt.x, pt.mood.toDouble())).toList();
+    final regSpots = regression != null && maxX > minX
+        ? [
+            FlSpot(minX, regression.predict(minX).clamp(1.0, 5.0)),
+            FlSpot(maxX, regression.predict(maxX).clamp(1.0, 5.0)),
+          ]
+        : <FlSpot>[];
+
+    return LineChart(
+      LineChartData(
+        minX: minX - padX,
+        maxX: maxX + padX,
+        minY: 0.7,
+        maxY: 5.3,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: 1,
+          getDrawingHorizontalLine: (_) => FlLine(
+            color: scheme.outlineVariant.withValues(alpha: 0.3),
+            strokeWidth: 1,
+            dashArray: const [4, 4],
+          ),
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              interval: 1,
+              reservedSize: 22,
+              getTitlesWidget: (v, _) => v >= 1 && v <= 5 && v == v.roundToDouble()
+                  ? Text('${v.toInt()}',
+                      style: TextStyle(
+                          fontSize: 10, color: scheme.onSurfaceVariant))
+                  : const SizedBox.shrink(),
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 22,
+              getTitlesWidget: (v, _) => Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(
+                  '${v.round()}',
+                  style:
+                      TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+          ),
+        ),
+        lineTouchData: LineTouchData(
+          touchTooltipData: LineTouchTooltipData(
+            getTooltipColor: (_) => scheme.surfaceContainerHigh,
+            getTooltipItems: (touched) {
+              return touched.map((s) {
+                if (s.barIndex != 0) return null;
+                final idx = s.spotIndex.clamp(0, points.length - 1);
+                final pt = points[idx];
+                return LineTooltipItem(
+                  '${pt.date}\n${pt.x.round()} bpm · Mood ${pt.mood}/5',
+                  TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                );
+              }).toList();
+            },
+          ),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: scatterSpots,
+            barWidth: 0,
+            color: Colors.transparent,
+            dotData: FlDotData(
+              show: true,
+              getDotPainter: (spot, _, __, idx) {
+                final pt = points[idx.clamp(0, points.length - 1)];
+                return FlDotCirclePainter(
+                  radius: 4.5,
+                  color: widget.palette.getColorForScore(pt.mood),
+                  strokeWidth: 1.2,
+                  strokeColor: scheme.surface,
+                );
+              },
+            ),
+          ),
+          if (regSpots.length == 2)
+            LineChartBarData(
+              spots: regSpots,
+              isCurved: false,
+              color: scheme.primary,
+              barWidth: 2,
+              dashArray: const [6, 4],
+              dotData: const FlDotData(show: false),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHealthCorrelationsCard(
+    ThemeData theme,
+    List<BiometricMetricCorrelation> corrs,
+  ) {
+    final scheme = theme.colorScheme;
+    final hasAny = corrs.any((c) => c.sampleCount > 0);
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.health_and_safety_outlined,
+                    color: scheme.primary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Sleep, Steps & HRV (RMSSD) × Mood',
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'Daily health telemetry correlations with two-tailed p-values',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (!hasAny)
+              Text(
+                'Sync Health Connect (sleep & steps) or stream HRV (RMSSD) from a BLE/Wear OS monitor to unlock wellness correlations.',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              )
+            else
+              ...corrs.map((corr) => _buildSingleHealthMetricRow(theme, corr)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSingleHealthMetricRow(
+    ThemeData theme,
+    BiometricMetricCorrelation corr,
+  ) {
+    final scheme = theme.colorScheme;
+    final icon = switch (corr.metricKey) {
+      'sleep_minutes' => Icons.bedtime_rounded,
+      'steps' => Icons.directions_walk_rounded,
+      _ => Icons.monitor_heart_rounded,
+    };
+    final avgFormatted = switch (corr.metricKey) {
+      'sleep_minutes' => corr.sampleCount > 0
+          ? '${corr.avgValue.round() ~/ 60}h ${corr.avgValue.round() % 60}m'
+          : '—',
+      'steps' => corr.sampleCount > 0
+          ? NumberFormat.decimalPattern().format(corr.avgValue.round())
+          : '—',
+      _ => corr.sampleCount > 0 ? '${corr.avgValue.round()} ms' : '—',
+    };
+
+    final rColor = corr.pearsonR == null
+        ? scheme.onSurfaceVariant
+        : (corr.pearsonR! >= 0 ? const Color(0xFF2DD4BF) : scheme.error);
+    final isSig =
+        corr.pValue != null && corr.pValue! < 0.05 && !corr.isLowSample;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Opacity(
+        opacity: corr.sampleCount > 0 && corr.isLowSample ? 0.72 : 1.0,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 17, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          corr.label,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                        Text(
+                          corr.sampleCount > 0
+                              ? 'Avg $avgFormatted · n=${corr.sampleCount} days'
+                              : 'No data in this range',
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (corr.sampleCount > 0) ...[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          corr.pearsonR != null
+                              ? 'r = ${_formatR(corr.pearsonR)}'
+                              : 'Need ≥3d',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: rColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (corr.pValue != null)
+                              _buildPValueBadge(theme, corr.pValue!, isSig),
+                            if (corr.isLowSample) ...[
+                              const SizedBox(width: 4),
+                              _buildLowSampleBadge(theme, corr.sampleCount),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+              if (corr.points.length >= 3) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 110,
+                  child: _buildMiniMetricScatterChart(theme, corr),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMiniMetricScatterChart(
+    ThemeData theme,
+    BiometricMetricCorrelation corr,
+  ) {
+    final scheme = theme.colorScheme;
+    final pts = List<BiometricScatterPoint>.from(corr.points)
+      ..sort((a, b) => a.x.compareTo(b.x));
+    final minX = pts.first.x;
+    final maxX = pts.last.x;
+    final padX = math.max(1.0, (maxX - minX) * 0.12);
+
+    final scatterSpots = pts.map((p) => FlSpot(p.x, p.y)).toList();
+    final reg = corr.regression;
+    final regSpots = reg != null && maxX > minX
+        ? [
+            FlSpot(minX, reg.predict(minX).clamp(1.0, 5.0)),
+            FlSpot(maxX, reg.predict(maxX).clamp(1.0, 5.0)),
+          ]
+        : <FlSpot>[];
+
+    return LineChart(
+      LineChartData(
+        minX: minX - padX,
+        maxX: maxX + padX,
+        minY: 0.7,
+        maxY: 5.3,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: 2,
+          getDrawingHorizontalLine: (_) => FlLine(
+            color: scheme.outlineVariant.withValues(alpha: 0.25),
+            strokeWidth: 1,
+            dashArray: const [3, 3],
+          ),
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              interval: 2,
+              reservedSize: 20,
+              getTitlesWidget: (v, _) =>
+                  (v == 1 || v == 3 || v == 5)
+                      ? Text('${v.toInt()}',
+                          style: TextStyle(
+                              fontSize: 9.5, color: scheme.onSurfaceVariant))
+                      : const SizedBox.shrink(),
+            ),
+          ),
+          bottomTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false)),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: scatterSpots,
+            barWidth: 0,
+            color: Colors.transparent,
+            dotData: FlDotData(
+              show: true,
+              getDotPainter: (spot, _, __, idx) {
+                final pt = pts[idx.clamp(0, pts.length - 1)];
+                return FlDotCirclePainter(
+                  radius: 3.6,
+                  color: widget.palette.getColorForScore(pt.mood),
+                  strokeWidth: 1,
+                  strokeColor: scheme.surface,
+                );
+              },
+            ),
+          ),
+          if (regSpots.length == 2)
+            LineChartBarData(
+              spots: regSpots,
+              isCurved: false,
+              color: scheme.primary,
+              barWidth: 1.8,
+              dashArray: const [5, 3],
+              dotData: const FlDotData(show: false),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildHabitDosageChart(ThemeData theme, List<HabitDosageTier> tiers) {
@@ -1210,14 +3541,17 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
           topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
               interval: 1,
               reservedSize: 22,
               getTitlesWidget: (v, _) => v <= 5
-                  ? Text('${v.toInt()}', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant))
+                  ? Text('${v.toInt()}',
+                      style: TextStyle(
+                          fontSize: 10, color: scheme.onSurfaceVariant))
                   : const SizedBox.shrink(),
             ),
           ),
@@ -1232,7 +3566,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     tiers[i].label,
-                    style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+                    style:
+                        TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
                   ),
                 );
               },
@@ -1241,7 +3576,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
         ),
         barGroups: List.generate(tiers.length, (i) {
           final t = tiers[i];
-          final color = widget.palette.getColorForScore(t.avgMood.round().clamp(1, 5));
+          final color =
+              widget.palette.getColorForScore(t.avgMood.round().clamp(1, 5));
           return BarChartGroupData(
             x: i,
             barRods: [
@@ -1249,7 +3585,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 toY: t.avgMood,
                 width: 26,
                 color: color,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(8)),
               ),
             ],
           );
@@ -1258,7 +3595,10 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     );
   }
 
-  Widget _buildBiometricsChart(ThemeData theme, List<BiometricDayJoined> days) {
+  Widget _buildBiometricsChart(
+    ThemeData theme,
+    List<BiometricDayJoined> days,
+  ) {
     final scheme = theme.colorScheme;
     final restSpots = <FlSpot>[];
     final avgSpots = <FlSpot>[];
@@ -1294,7 +3634,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
           topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
@@ -1314,10 +3655,14 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 final i = v.round();
                 if (i < 0 || i >= days.length) return const SizedBox.shrink();
                 final d = days[i].date;
-                final short = d.length >= 10 ? '${d.substring(5, 7)}/${d.substring(8, 10)}' : d;
+                final short = d.length >= 10
+                    ? '${d.substring(5, 7)}/${d.substring(8, 10)}'
+                    : d;
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text(short, style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                  child: Text(short,
+                      style: TextStyle(
+                          fontSize: 10, color: scheme.onSurfaceVariant)),
                 );
               },
             ),
@@ -1334,7 +3679,10 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                 final moodLine = d.mood != null ? '\nMood: ${d.mood}/5' : '';
                 return LineTooltipItem(
                   '${d.date}\nRest: ${d.restingBpm} · Avg: ${d.avgBpm.round()} · Max: ${d.maxBpm}$moodLine',
-                  TextStyle(color: scheme.onSurface, fontSize: 11, fontWeight: FontWeight.w600),
+                  TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600),
                 );
               }).toList();
             },
@@ -1364,6 +3712,56 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             dotData: const FlDotData(show: false),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPValueBadge(ThemeData theme, double pValue, bool significant) {
+    final scheme = theme.colorScheme;
+    final bg = significant
+        ? const Color(0xFF2DD4BF).withValues(alpha: 0.16)
+        : scheme.surfaceContainerHighest;
+    final fg =
+        significant ? const Color(0xFF2DD4BF) : scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        StatsAnalytics.formatPValue(pValue),
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+          color: fg,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLowSampleBadge(ThemeData theme, int n) {
+    final scheme = theme.colorScheme;
+    return Tooltip(
+      message: 'Small sample size (n=$n < ${StatsAnalytics.lowSampleThreshold})',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Text(
+          'Low n ($n)',
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }
@@ -1420,7 +3818,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
                   const SizedBox(width: 4),
                   Text(
                     unit,
-                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ],
               ],
@@ -1431,7 +3830,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: subtitleColor ?? scheme.onSurfaceVariant,
-                fontWeight: subtitleColor != null ? FontWeight.w700 : FontWeight.w500,
+                fontWeight:
+                    subtitleColor != null ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ],
@@ -1440,7 +3840,12 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
     );
   }
 
-  Widget _buildCompactTile(ThemeData theme, String label, String value, String sub) {
+  Widget _buildCompactTile(
+    ThemeData theme,
+    String label,
+    String value,
+    String sub,
+  ) {
     final scheme = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -1456,7 +3861,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            style: theme.textTheme.labelSmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 2),
           Text(
@@ -1492,7 +3898,8 @@ class _StatsScreenState extends State<StatsScreen> with AutomaticKeepAliveClient
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+        Text(label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
       ],
     );
   }

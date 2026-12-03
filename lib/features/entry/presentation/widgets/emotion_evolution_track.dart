@@ -31,8 +31,11 @@ class EmotionEvolutionTrack extends StatelessWidget {
     final safeScores = scores;
     const horizontalPadding = 32.0;
 
-    return Container(
-      height: height,
+    return Semantics(
+      label: 'Mood evolution timeline: '
+          '${safeScores.map((s) => '${MoodScore.fromValue(s).label} ($s of 5)').join(', ')}',
+      child: Container(
+        height: height,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         gradient: RadialGradient(
@@ -97,6 +100,7 @@ class EmotionEvolutionTrack extends StatelessWidget {
           );
         },
       ),
+    ),
     );
   }
 

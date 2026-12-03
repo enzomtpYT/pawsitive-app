@@ -2,8 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:http/http.dart' as http;
+import '../../features/stats/domain/hrv_calculator.dart';
+import '../health/health_connect_service.dart';
+import '../security/biometric_service.dart';
 import 'sync_service.dart';
 
 class BleHeartRateReading {
@@ -43,6 +47,7 @@ class DailyHeartRatePoint {
   final double zoneLightMin;
   final double zoneCardioMin;
   final double zonePeakMin;
+  final double? avgHrvRmssd;
 
   const DailyHeartRatePoint({
     required this.date,
@@ -55,6 +60,7 @@ class DailyHeartRatePoint {
     required this.zoneLightMin,
     required this.zoneCardioMin,
     required this.zonePeakMin,
+    this.avgHrvRmssd,
   });
 
   factory DailyHeartRatePoint.fromJson(Map<String, dynamic> json) {
@@ -69,6 +75,7 @@ class DailyHeartRatePoint {
       zoneLightMin: (json['zone_light_min'] as num?)?.toDouble() ?? 0,
       zoneCardioMin: (json['zone_cardio_min'] as num?)?.toDouble() ?? 0,
       zonePeakMin: (json['zone_peak_min'] as num?)?.toDouble() ?? 0,
+      avgHrvRmssd: (json['avg_hrv_rmssd'] as num?)?.toDouble(),
     );
   }
 }
@@ -76,6 +83,7 @@ class DailyHeartRatePoint {
 class TelemetryState {
   final int? latestBpm;
   final int? batteryPercent;
+  final HrvMetrics? latestHrv;
   final bool bleStreaming;
   final bool wsConnected;
   final bool isScanning;
@@ -88,6 +96,7 @@ class TelemetryState {
   const TelemetryState({
     this.latestBpm,
     this.batteryPercent,
+    this.latestHrv,
     this.bleStreaming = false,
     this.wsConnected = false,
     this.isScanning = false,
@@ -104,6 +113,8 @@ class TelemetryState {
     int? latestBpm,
     bool clearLatestBpm = false,
     int? batteryPercent,
+    HrvMetrics? latestHrv,
+    bool clearLatestHrv = false,
     bool? bleStreaming,
     bool? wsConnected,
     bool? isScanning,
@@ -116,6 +127,7 @@ class TelemetryState {
     return TelemetryState(
       latestBpm: clearLatestBpm ? null : (latestBpm ?? this.latestBpm),
       batteryPercent: batteryPercent ?? this.batteryPercent,
+      latestHrv: clearLatestHrv ? null : (latestHrv ?? this.latestHrv),
       bleStreaming: bleStreaming ?? this.bleStreaming,
       wsConnected: wsConnected ?? this.wsConnected,
       isScanning: isScanning ?? this.isScanning,
@@ -137,6 +149,59 @@ class TelemetryService {
   static final Guid batteryLevelCharUuid = Guid('2a19');
 
   static const int _maxSamples = 60;
+  static const MethodChannel _bleChannel =
+      MethodChannel('com.enzomtp.pawsitive/ble');
+
+  /// Requests Android 12+ (`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`)
+  /// runtime permissions while suppressing spurious app-lock prompts.
+  Future<bool> requestBlePermissions() async {
+    try {
+      final granted = await BiometricService.instance.runWithLockSuppressed(
+        () => _bleChannel.invokeMethod<bool>('requestBlePermissions'),
+      );
+      return granted ?? true;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<void> _startBleForegroundService(String deviceName, {int bpm = 0}) async {
+    try {
+      await _bleChannel.invokeMethod<void>('startForegroundService', {
+        'deviceName': deviceName,
+        'bpm': bpm,
+      });
+    } on MissingPluginException {
+      // Ignored on non-Android platforms or host tests
+    } on PlatformException {
+      // Ignored if foreground service cannot start on this platform
+    }
+  }
+
+  Future<void> _updateBleForegroundNotification(String deviceName, int bpm) async {
+    try {
+      await _bleChannel.invokeMethod<void>('updateForegroundNotification', {
+        'deviceName': deviceName,
+        'bpm': bpm,
+      });
+    } on MissingPluginException {
+      // Ignored on non-Android platforms or host tests
+    } on PlatformException {
+      // Ignored if notification update fails on this platform
+    }
+  }
+
+  Future<void> _stopBleForegroundService() async {
+    try {
+      await _bleChannel.invokeMethod<void>('stopForegroundService');
+    } on MissingPluginException {
+      // Ignored on non-Android platforms or host tests
+    } on PlatformException {
+      // Ignored if foreground service is already stopped
+    }
+  }
 
   final SyncService _syncService = SyncService.instance;
   final ValueNotifier<TelemetryState> stateNotifier =
@@ -152,8 +217,12 @@ class TelemetryService {
   StreamSubscription<dynamic>? _wsSubscription;
   final http.Client _sharedClient = http.Client();
   DateTime? _lastBleIngestAt;
+  DateTime? _lastHrvPersistAt;
   String? _cachedBleBaseUrl;
   String? _cachedBleToken;
+  final List<double> _rrBuffer = <double>[];
+  final List<double> _pendingRrForIngest = <double>[];
+  static const int _maxRrBufferSize = 120;
 
   TelemetryService() {
     try {
@@ -246,10 +315,74 @@ class TelemetryService {
   }
 
   void clearSamples() {
+    _rrBuffer.clear();
+    _pendingRrForIngest.clear();
     stateNotifier.value = stateNotifier.value.copyWith(
       clearLatestBpm: true,
+      clearLatestHrv: true,
       recentSamples: const [],
     );
+  }
+
+  /// Appends incoming BLE RR-intervals (ms) into the rolling window and computes
+  /// updated RMSSD/SDNN HRV metrics when at least 2 valid intervals exist.
+  HrvMetrics? recordRrIntervals(List<double> intervalsMs) {
+    if (intervalsMs.isEmpty) return stateNotifier.value.latestHrv;
+    for (final rr in intervalsMs) {
+      if (rr.isFinite &&
+          rr >= HrvCalculator.minPhysiologicalRrMs &&
+          rr <= HrvCalculator.maxPhysiologicalRrMs) {
+        _rrBuffer.add(rr);
+        _pendingRrForIngest.add(rr);
+      }
+    }
+    if (_rrBuffer.length > _maxRrBufferSize) {
+      _rrBuffer.removeRange(0, _rrBuffer.length - _maxRrBufferSize);
+    }
+    if (_pendingRrForIngest.length > _maxRrBufferSize) {
+      _pendingRrForIngest.removeRange(
+        0,
+        _pendingRrForIngest.length - _maxRrBufferSize,
+      );
+    }
+    final metrics = HrvCalculator.compute(_rrBuffer);
+    if (metrics != null) {
+      stateNotifier.value = stateNotifier.value.copyWith(latestHrv: metrics);
+    }
+    return metrics;
+  }
+
+  /// Builds the live telemetry WebSocket v2 URL without embedding tokens in query parameters.
+  static String buildWebSocketUrl(String rawBaseUrl) {
+    final rootUrl = _resolveRootUrl(rawBaseUrl);
+    final wsBase = rootUrl.startsWith('https://')
+        ? rootUrl.replaceFirst('https://', 'wss://')
+        : rootUrl.startsWith('http://')
+            ? rootUrl.replaceFirst('http://', 'ws://')
+            : 'wss://$rootUrl';
+    return '$wsBase/api/v2/data/real_time?types=heart_rate,battery_level,ingestion_pause';
+  }
+
+  /// Strips tokens, credentials, and URLs from exception messages before surfacing in UI state.
+  static String sanitizeErrorMessage(Object error) {
+    var msg = error.toString();
+    msg = msg.replaceAll(RegExp(r'paw_pat_[A-Za-z0-9._-]+'), '[redacted-token]');
+    msg = msg.replaceAll(
+      RegExp(r'(Bearer\s+)[A-Za-z0-9._~+/=-]+', caseSensitive: false),
+      r'$1[redacted]',
+    );
+    msg = msg.replaceAll(
+      RegExp(r'(access_token=)[^&\s]+', caseSensitive: false),
+      r'$1[redacted]',
+    );
+    msg = msg.replaceAll(
+      RegExp(r'(?:https?|wss?)://[^\s,)\]]+', caseSensitive: false),
+      '[server-url]',
+    );
+    if (msg.length > 160) {
+      msg = '${msg.substring(0, 157)}...';
+    }
+    return msg;
   }
 
   /// Connects to the backend WebSocket v2 live stream to observe wearable heart rate on the phone.
@@ -271,21 +404,28 @@ class TelemetryService {
       return false;
     }
 
-    final wsBase = rootUrl.startsWith('https://')
-        ? rootUrl.replaceFirst('https://', 'wss://')
-        : rootUrl.startsWith('http://')
-            ? rootUrl.replaceFirst('http://', 'ws://')
-            : 'wss://$rootUrl';
+    if (SyncService.isInsecureHttpUrl(rootUrl) &&
+        !(await _syncService.getAllowInsecureHttp())) {
+      stateNotifier.value = stateNotifier.value.copyWith(
+        wsConnected: false,
+        statusMessage: 'HTTPS/WSS is required unless insecure LAN HTTP is enabled in Cloud Sync',
+      );
+      return false;
+    }
 
-    final wsUri =
-        '$wsBase/api/v2/data/real_time?types=heart_rate,battery_level,ingestion_pause&access_token=${Uri.encodeComponent(token.trim())}';
+    final wsUri = buildWebSocketUrl(rootUrl);
 
     stateNotifier.value = stateNotifier.value.copyWith(
       statusMessage: 'Connecting to live server stream...',
     );
 
     try {
-      final socket = await WebSocket.connect(wsUri).timeout(const Duration(seconds: 10));
+      final socket = await WebSocket.connect(
+        wsUri,
+        headers: {
+          'Authorization': 'Bearer ${token.trim()}',
+        },
+      ).timeout(const Duration(seconds: 10));
       _ws = socket;
       stateNotifier.value = stateNotifier.value.copyWith(
         wsConnected: true,
@@ -315,7 +455,7 @@ class TelemetryService {
     } catch (e) {
       stateNotifier.value = stateNotifier.value.copyWith(
         wsConnected: false,
-        statusMessage: 'WebSocket connection failed: $e',
+        statusMessage: 'WebSocket connection failed: ${sanitizeErrorMessage(e)}',
       );
       return false;
     }
@@ -376,6 +516,20 @@ class TelemetryService {
       final hrObj = decoded['heartRate'] is Map<String, dynamic>
           ? decoded['heartRate'] as Map<String, dynamic>
           : null;
+      final rawHrv = hrObj?['hrv_rmssd'] ??
+          data?['hrv_rmssd'] ??
+          decoded['hrv_rmssd'];
+      HrvMetrics? parsedHrv;
+      if (rawHrv is num && rawHrv >= 1 && rawHrv <= 300) {
+        final rmssd = rawHrv.toDouble();
+        parsedHrv = HrvMetrics(
+          rmssdMs: rmssd,
+          sdnnMs: stateNotifier.value.latestHrv?.sdnnMs ?? 0,
+          meanRrMs: stateNotifier.value.latestHrv?.meanRrMs ?? 0,
+          validIntervalCount: stateNotifier.value.latestHrv?.validIntervalCount ?? 0,
+          recoveryStatus: HrvCalculator.classifyRecovery(rmssd),
+        );
+      }
       final rawHr = hrObj?['bpm'] ??
           data?['heart_rate'] ??
           decoded['heart_rate'] ??
@@ -387,12 +541,16 @@ class TelemetryService {
           stateNotifier.value = stateNotifier.value.copyWith(
             latestBpm: bpm,
             batteryPercent: bat ?? stateNotifier.value.batteryPercent,
+            latestHrv: parsedHrv ?? stateNotifier.value.latestHrv,
             ingestionPaused: false,
             recentSamples: _appendSample(bpm, now),
           );
         }
-      } else if (bat != null) {
-        stateNotifier.value = stateNotifier.value.copyWith(batteryPercent: bat);
+      } else if (bat != null || parsedHrv != null) {
+        stateNotifier.value = stateNotifier.value.copyWith(
+          batteryPercent: bat ?? stateNotifier.value.batteryPercent,
+          latestHrv: parsedHrv ?? stateNotifier.value.latestHrv,
+        );
       }
     } catch (_) {
       // Ignore malformed frames
@@ -421,10 +579,12 @@ class TelemetryService {
     }
   }
 
-  /// Pushes a live heart rate and optional battery level reading to `POST /api/v1/data`.
+  /// Pushes a live heart rate, optional battery level, and optional HRV/RR-intervals to `POST /api/v1/data`.
   Future<bool> ingestTelemetrySample({
     required int heartRate,
     int? batteryPercent,
+    List<double>? rrIntervalsMs,
+    double? hrvRmssd,
     int? measuredAt,
     String? baseUrlOverride,
     String? tokenOverride,
@@ -446,6 +606,22 @@ class TelemetryService {
       };
       if (batteryPercent != null) {
         dataMap['battery_level'] = {'percent': batteryPercent.clamp(0, 100)};
+      }
+      if (rrIntervalsMs != null && rrIntervalsMs.isNotEmpty) {
+        final validRr = rrIntervalsMs
+            .where((rr) =>
+                rr.isFinite &&
+                rr >= HrvCalculator.minPhysiologicalRrMs &&
+                rr <= HrvCalculator.maxPhysiologicalRrMs)
+            .take(_maxRrBufferSize)
+            .map((rr) => (rr * 10).round() / 10.0)
+            .toList();
+        if (validRr.isNotEmpty) {
+          dataMap['rr_intervals_ms'] = validRr;
+        }
+      }
+      if (hrvRmssd != null && hrvRmssd.isFinite && hrvRmssd >= 1 && hrvRmssd <= 300) {
+        dataMap['hrv_rmssd'] = (hrvRmssd * 10).round() / 10.0;
       }
 
       final res = await httpClient
@@ -649,7 +825,7 @@ class TelemetryService {
         message: 'Pairing failed (HTTP ${res.statusCode}). Check the code or token.',
       );
     } catch (e) {
-      return (ok: false, message: 'Unable to approve watch code: $e');
+      return (ok: false, message: 'Unable to approve watch code: ${sanitizeErrorMessage(e)}');
     }
   }
 
@@ -658,6 +834,15 @@ class TelemetryService {
 
   Future<void> startScan({Duration timeout = const Duration(seconds: 15)}) async {
     try {
+      final permitted = await requestBlePermissions();
+      if (!permitted) {
+        stateNotifier.value = stateNotifier.value.copyWith(
+          isScanning: false,
+          statusMessage: 'Bluetooth permission denied. Grant Nearby Devices permission in Settings.',
+        );
+        return;
+      }
+
       if (await FlutterBluePlus.isSupported == false) {
         stateNotifier.value = stateNotifier.value.copyWith(
           statusMessage: 'Bluetooth LE is not supported on this device',
@@ -677,7 +862,7 @@ class TelemetryService {
     } catch (e) {
       stateNotifier.value = stateNotifier.value.copyWith(
         isScanning: false,
-        statusMessage: 'Failed to start BLE scan: $e',
+        statusMessage: 'Failed to start BLE scan: ${sanitizeErrorMessage(e)}',
       );
     }
   }
@@ -780,25 +965,49 @@ class TelemetryService {
         final reading = parseBleHeartRatePacket(bytes);
         if (reading != null && reading.heartRate >= 25 && reading.heartRate <= 255) {
           final now = DateTime.now();
+          HrvMetrics? hrvMetrics = stateNotifier.value.latestHrv;
+          if (reading.rrIntervalsMs.isNotEmpty) {
+            hrvMetrics = recordRrIntervals(reading.rrIntervalsMs);
+          }
           stateNotifier.value = stateNotifier.value.copyWith(
             latestBpm: reading.heartRate,
+            latestHrv: hrvMetrics,
             bleStreaming: true,
             statusMessage: 'Streaming ${reading.heartRate} BPM from $name',
             recentSamples: _appendSample(reading.heartRate, now),
           );
-          // Throttle BLE HTTP uploads to >= 2s cadence & reuse cached credentials + keep-alive client
+          // Periodically persist daily HRV RMSSD into today's health_metrics (at most every 30s)
+          if (hrvMetrics != null &&
+              hrvMetrics.validIntervalCount >= 5 &&
+              (_lastHrvPersistAt == null ||
+                  now.difference(_lastHrvPersistAt!).inSeconds >= 30)) {
+            _lastHrvPersistAt = now;
+            final todayIso =
+                '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+            unawaited(
+              HealthConnectService.instance.recordDailyHrv(todayIso, hrvMetrics.rmssdMs),
+            );
+          }
+          // Throttle BLE HTTP uploads & foreground notification updates to >= 2s cadence
           final lastPush = _lastBleIngestAt;
           if (lastPush == null || now.difference(lastPush).inMilliseconds >= 2000) {
             _lastBleIngestAt = now;
+            final rrBatch = List<double>.from(_pendingRrForIngest);
+            _pendingRrForIngest.clear();
+            unawaited(_updateBleForegroundNotification(name, reading.heartRate));
             unawaited(ingestTelemetrySample(
               heartRate: reading.heartRate,
               batteryPercent: stateNotifier.value.batteryPercent,
+              rrIntervalsMs: rrBatch.isNotEmpty ? rrBatch : null,
+              hrvRmssd: hrvMetrics?.rmssdMs,
               baseUrlOverride: _cachedBleBaseUrl,
               tokenOverride: _cachedBleToken,
             ));
           }
         }
       });
+
+      unawaited(_startBleForegroundService(name));
 
       stateNotifier.value = stateNotifier.value.copyWith(
         bleStreaming: true,
@@ -811,7 +1020,7 @@ class TelemetryService {
       await disconnectBleDevice();
       stateNotifier.value = stateNotifier.value.copyWith(
         bleStreaming: false,
-        statusMessage: 'Connection failed: $e',
+        statusMessage: 'Connection failed: ${sanitizeErrorMessage(e)}',
       );
       return false;
     }
@@ -841,6 +1050,10 @@ class TelemetryService {
     _cachedBleBaseUrl = null;
     _cachedBleToken = null;
     _lastBleIngestAt = null;
+    _lastHrvPersistAt = null;
+    _rrBuffer.clear();
+    _pendingRrForIngest.clear();
+    await _stopBleForegroundService();
     if (device != null) {
       try {
         await device.disconnect();

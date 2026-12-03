@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/network/sync_service.dart';
+import '../../../../core/wear/wear_companion_service.dart';
+import 'account_security_screen.dart';
 
 class CloudSyncScreen extends StatefulWidget {
   final VoidCallback onDataChanged;
@@ -19,6 +22,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
   final TextEditingController _tokenController = TextEditingController();
 
   bool _obscureToken = true;
+  bool _allowInsecureHttp = false;
   bool _isSyncing = false;
   String _syncStatus = 'Ready';
   int _lastSyncTs = 0;
@@ -28,18 +32,27 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
   @override
   void initState() {
     super.initState();
+    _urlController.addListener(_onUrlChanged);
     _load();
+  }
+
+  void _onUrlChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _load() async {
     final url = await _syncService.getBaseUrl();
     final token = await _syncService.getToken();
     final lastTs = await _syncService.getLastSync();
+    final allowInsecure = await _syncService.getAllowInsecureHttp();
     if (!mounted) return;
     setState(() {
       _urlController.text = url;
       _tokenController.text = token ?? '';
       _lastSyncTs = lastTs;
+      _allowInsecureHttp = allowInsecure;
     });
     _checkCompat();
   }
@@ -56,10 +69,45 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     }
   }
 
+  bool _validateUrlOrNotify(String url) {
+    if (url.isEmpty) return true;
+    if (!SyncService.isValidServerUrl(url)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Server URL must start with https:// (or http:// for local LAN).'),
+        ),
+      );
+      return false;
+    }
+    if (SyncService.isInsecureHttpUrl(url) && !_allowInsecureHttp) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'HTTPS is enforced by default. Enable "Allow insecure HTTP (LAN)" below to connect over cleartext http://.',
+          ),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _toggleAllowInsecureHttp(bool enabled) async {
+    await _syncService.setAllowInsecureHttp(enabled);
+    if (!mounted) return;
+    setState(() => _allowInsecureHttp = enabled);
+  }
+
   Future<void> _saveCredentials() async {
-    await _syncService.setBaseUrl(_urlController.text.trim());
+    final url = _urlController.text.trim();
+    if (!_validateUrlOrNotify(url)) return;
+
+    await _syncService.setAllowInsecureHttp(_allowInsecureHttp);
+    await _syncService.setBaseUrl(url);
     await _syncService.setToken(_tokenController.text.trim());
     await _checkCompat();
+    // Automatically mirror the server URL to any paired Wear OS watch over Bluetooth Data Layer
+    await WearCompanionService.instance.syncServerConfigToWatch();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cloud Sync credentials saved')),
@@ -76,6 +124,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       );
       return;
     }
+    if (!_validateUrlOrNotify(url)) return;
     if (token.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter your Auth Token / API Key.')),
@@ -83,6 +132,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       return;
     }
 
+    await _syncService.setAllowInsecureHttp(_allowInsecureHttp);
     await _syncService.setBaseUrl(url);
     await _syncService.setToken(token);
 
@@ -115,18 +165,254 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
           );
         }
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _isSyncing = false;
-          _syncStatus = 'Error: $e';
+          _syncStatus = 'Sync error — check connection and settings';
         });
       }
     }
   }
 
+  Future<void> _showOAuthPkceDialog() async {
+    final url = _urlController.text.trim();
+    if (url.isEmpty || !_validateUrlOrNotify(url)) {
+      if (url.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter your Server URL before starting OAuth sign-in.')),
+        );
+      }
+      return;
+    }
+
+    await _syncService.setAllowInsecureHttp(_allowInsecureHttp);
+    await _syncService.setBaseUrl(url);
+
+    String selectedProvider = 'voidauth';
+    OAuthStartResult? activeSession;
+    final codeController = TextEditingController();
+    bool busy = false;
+    String? dialogError;
+
+    if (!mounted) {
+      codeController.dispose();
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: const Text('OAuth2 PKCE Sign-In'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: selectedProvider,
+                decoration: InputDecoration(
+                  labelText: 'Identity Provider',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'voidauth', child: Text('OIDC / VoidAuth')),
+                  DropdownMenuItem(value: 'google', child: Text('Google')),
+                  DropdownMenuItem(value: 'discord', child: Text('Discord')),
+                ],
+                onChanged: activeSession != null
+                    ? null
+                    : (val) {
+                        if (val != null) setDialogState(() => selectedProvider = val);
+                      },
+              ),
+              const SizedBox(height: 12),
+              if (activeSession == null)
+                FilledButton.tonalIcon(
+                  icon: busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.open_in_browser_rounded, size: 18),
+                  label: const Text('Launch Browser Sign-In'),
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            busy = true;
+                            dialogError = null;
+                          });
+                          try {
+                            final session = await AuthApiService.instance.startOAuthFlow(
+                              baseUrl: url,
+                              provider: selectedProvider,
+                            );
+                            await AuthApiService.instance.openExternalBrowser(
+                              session.authorizationUrl,
+                            );
+                            setDialogState(() {
+                              activeSession = session;
+                              busy = false;
+                            });
+                          } catch (e) {
+                            setDialogState(() {
+                              dialogError = e.toString().replaceFirst('Exception: ', '');
+                              busy = false;
+                            });
+                          }
+                        },
+                )
+              else ...[
+                const Text(
+                  'Complete sign-in in your browser, then paste the callback URL or authorization code below:',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: codeController,
+                  decoration: InputDecoration(
+                    labelText: 'Callback URL or Code',
+                    hintText: 'pawsitive://oauth/callback?code=...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ],
+              if (dialogError != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  dialogError!,
+                  style: TextStyle(color: Theme.of(ctx).colorScheme.error, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            if (activeSession != null)
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          busy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          final ok = await AuthApiService.instance.completeOAuthCallback(
+                            baseUrl: url,
+                            session: activeSession!,
+                            codeOrCallbackUrl: codeController.text,
+                          );
+                          if (ok) {
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            await _load();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Signed in via OAuth2 PKCE!')),
+                              );
+                            }
+                          } else {
+                            setDialogState(() {
+                              dialogError = 'Code exchange failed. Check code and try again.';
+                              busy = false;
+                            });
+                          }
+                        } catch (e) {
+                          setDialogState(() {
+                            dialogError = e.toString().replaceFirst('Exception: ', '');
+                            busy = false;
+                          });
+                        }
+                      },
+                child: const Text('Complete Sign-In'),
+              ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      codeController.clear();
+      codeController.dispose();
+    });
+  }
+
+  Future<void> _showQuickLoginQrDialog() async {
+    final payloadController = TextEditingController();
+    String? errorText;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: const Text('QR / Quick-Login Payload'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Scan a Pawsitive Quick-Login QR code or paste its pawsitive://login URI or JSON payload below:',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: payloadController,
+                maxLines: 3,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Quick-Login URI or JSON',
+                  hintText: 'pawsitive://login?server=https://...&token=paw_pat_...',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorText!,
+                  style: TextStyle(color: Theme.of(ctx).colorScheme.error, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final parsed = AuthApiService.parseQuickLoginPayload(payloadController.text);
+                if (parsed == null) {
+                  setDialogState(() {
+                    errorText = 'Unrecognized QR / quick-login payload.';
+                  });
+                  return;
+                }
+                if (SyncService.isInsecureHttpUrl(parsed.serverUrl) && !_allowInsecureHttp) {
+                  setDialogState(() {
+                    errorText =
+                        'Payload uses cleartext http://. Enable "Allow insecure HTTP (LAN)" first.';
+                  });
+                  return;
+                }
+                Navigator.pop(ctx);
+                _urlController.text = parsed.serverUrl;
+                _tokenController.text = parsed.token;
+                await _saveCredentials();
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      payloadController.clear();
+      payloadController.dispose();
+    });
+  }
+
   @override
   void dispose() {
+    _urlController.removeListener(_onUrlChanged);
     _urlController.dispose();
     _tokenController.dispose();
     super.dispose();
@@ -144,6 +430,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isUsingInsecureHttp = SyncService.isInsecureHttpUrl(_urlController.text);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Cloud Sync')),
@@ -209,6 +496,36 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
           ),
           const SizedBox(height: 12),
 
+          if (isUsingInsecureHttp || _allowInsecureHttp) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      isUsingInsecureHttp
+                          ? 'Cleartext HTTP / WS detected. Tokens and metadata are only protected by TLS when using https://. Only use http:// on a trusted private LAN.'
+                          : 'Insecure HTTP / WS opt-in is enabled for private LAN servers. Prefer https:// whenever available.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
           // Endpoint & Token Card
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -248,7 +565,21 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Allow insecure HTTP / WS (LAN only)',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Required only for self-hosted local network servers without TLS',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: _allowInsecureHttp,
+                    onChanged: _isSyncing ? null : _toggleAllowInsecureHttp,
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
@@ -281,6 +612,26 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                     label: const Text('Force Full Re-Sync'),
                   ),
                   const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _isSyncing ? null : _showOAuthPkceDialog,
+                          icon: const Icon(Icons.login_rounded, size: 18),
+                          label: const Text('OAuth2 PKCE'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _isSyncing ? null : _showQuickLoginQrDialog,
+                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                          label: const Text('QR Quick-Login'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   Text(
                     _syncStatus,
                     textAlign: TextAlign.center,
@@ -293,6 +644,26 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+              leading: Icon(Icons.security_rounded, color: scheme.primary),
+              title: const Text(
+                'PATs & Active Sessions',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text('Create/revoke scoped API tokens and sign out other sessions'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AccountSecurityScreen()),
+                );
+              },
             ),
           ),
         ],

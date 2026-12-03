@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/crypto/e2ee_service.dart';
+import '../../../../core/health/health_connect_service.dart';
 import '../../../../core/network/sync_service.dart';
 import '../../../../core/notifications/reminder_service.dart';
 import '../../../../core/security/biometric_service.dart';
@@ -7,6 +8,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../entry/domain/models/mood_score.dart';
 import '../../../entry/presentation/screens/categories_management_screen.dart';
 import '../../../reminders/presentation/screens/daily_reminders_screen.dart';
+import 'account_security_screen.dart';
 import 'appearance_screen.dart';
 import 'backup_restore_screen.dart';
 import 'cloud_sync_screen.dart';
@@ -37,11 +39,17 @@ class _SettingsScreenState extends State<SettingsScreen>
   final SyncService _syncService = SyncService.instance;
   final BiometricService _biometricService = BiometricService.instance;
   final ReminderService _reminderService = ReminderService.instance;
+  final HealthConnectService _healthConnectService = HealthConnectService.instance;
 
   @override
   bool get wantKeepAlive => true;
 
   bool _biometricLockEnabled = false;
+  bool _blockScreenshotsEnabled = false;
+  bool _healthConnectEnabled = false;
+  bool _isImportingHealth = false;
+  int? _healthLastImportMs;
+  HealthConnectAvailability _healthAvailability = HealthConnectAvailability.unavailable;
   int _activeRemindersCount = 0;
   String _serverUrl = '';
   int _lastSyncTs = 0;
@@ -59,6 +67,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     final token = await _syncService.getToken();
     final lastTs = await _syncService.getLastSync();
     final lockEnabled = await _biometricService.isLockEnabled();
+    final blockScreenshots = await _biometricService.isScreenshotBlockingEnabled();
+    final hcEnabled = await _healthConnectService.isEnabled();
+    final hcAvail = await _healthConnectService.checkAvailability();
+    final hcLastMs = await _healthConnectService.getLastImportMs();
     final reminders = await _reminderService.getReminders();
     final activeCount = reminders.where((r) => r.isEnabled).length;
     await E2eeService.instance.boot();
@@ -71,6 +83,10 @@ class _SettingsScreenState extends State<SettingsScreen>
         _serverUrl = url;
         _lastSyncTs = lastTs;
         _biometricLockEnabled = lockEnabled;
+        _blockScreenshotsEnabled = blockScreenshots;
+        _healthConnectEnabled = hcEnabled;
+        _healthAvailability = hcAvail;
+        _healthLastImportMs = hcLastMs;
         _activeRemindersCount = activeCount;
       });
     }
@@ -113,17 +129,145 @@ class _SettingsScreenState extends State<SettingsScreen>
         }
         return;
       }
+    } else {
+      // H9: Require biometric re-authentication before disabling app lock
+      final authenticated = await _biometricService.authenticate(
+        reason: 'Authenticate to disable biometric app lock',
+      );
+      if (!authenticated) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Authentication failed. Lock remains enabled.')),
+          );
+        }
+        return;
+      }
     }
 
     await _biometricService.setLockEnabled(enable);
+    final effectiveBlock = await _biometricService.isScreenshotBlockingEnabled();
     if (mounted) {
-      setState(() => _biometricLockEnabled = enable);
+      setState(() {
+        _biometricLockEnabled = enable;
+        _blockScreenshotsEnabled = effectiveBlock;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(enable ? 'Biometric app lock enabled' : 'Biometric app lock disabled'),
         ),
       );
     }
+  }
+
+  Future<void> _toggleBlockScreenshots(bool enable) async {
+    await _biometricService.setScreenshotBlockingEnabled(enable);
+    if (mounted) {
+      setState(() => _blockScreenshotsEnabled = enable);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            enable
+                ? 'Screenshots & screen capture blocked'
+                : 'Screenshots allowed in Pawsitive',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _toggleHealthConnect(bool enable) async {
+    if (enable) {
+      final avail = await _healthConnectService.checkAvailability();
+      if (avail != HealthConnectAvailability.available) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                avail == HealthConnectAvailability.updateRequired
+                    ? 'Please install or update Android Health Connect first.'
+                    : 'Health Connect is not available on this device.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      final granted = await _healthConnectService.requestPermissions();
+      if (!granted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Health Connect read permissions were not granted.'),
+            ),
+          );
+        }
+        return;
+      }
+      await _healthConnectService.setEnabled(true);
+      if (mounted) setState(() => _healthConnectEnabled = true);
+      await _importHealthConnectNow();
+    } else {
+      await _healthConnectService.setEnabled(false);
+      if (mounted) {
+        setState(() => _healthConnectEnabled = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Health Connect auto-import disabled')),
+        );
+      }
+    }
+  }
+
+  Future<void> _importHealthConnectNow() async {
+    if (_isImportingHealth) return;
+    setState(() => _isImportingHealth = true);
+    try {
+      final result = await _healthConnectService.importRecentDays(days: 7);
+      final lastMs = await _healthConnectService.getLastImportMs();
+      if (result.entriesUpdated > 0) {
+        widget.onDataChanged();
+      }
+      if (mounted) {
+        setState(() {
+          _healthLastImportMs = lastMs;
+          _isImportingHealth = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.daysWithData > 0
+                  ? 'Imported ${result.daysWithData} day(s) from Health Connect (${result.entriesUpdated} entry updated)'
+                  : 'No Health Connect sleep, step, or HRV records found in the last 7 days.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isImportingHealth = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to read Health Connect data.')),
+        );
+      }
+    }
+  }
+
+  String _healthConnectSubtitle() {
+    if (_healthAvailability == HealthConnectAvailability.updateRequired) {
+      return 'Health Connect update required';
+    }
+    if (_healthAvailability == HealthConnectAvailability.unavailable) {
+      return 'Sleep, steps, calories & HRV (Android Health Connect)';
+    }
+    if (!_healthConnectEnabled) {
+      return 'Opt-in import of sleep, steps, resting HR & HRV';
+    }
+    if (_healthLastImportMs == null) {
+      return 'Enabled · Ready to import';
+    }
+    final dt = DateTime.fromMillisecondsSinceEpoch(_healthLastImportMs!).toLocal();
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return 'Enabled · Last import ${dt.month}/${dt.day} $hh:$mm';
   }
 
   String _themeLabel(AppThemeMode mode) => switch (mode) {
@@ -272,6 +416,19 @@ class _SettingsScreenState extends State<SettingsScreen>
                   },
                 ),
                 Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                _buildNavTile(
+                  context,
+                  icon: Icons.vpn_key_rounded,
+                  title: 'Tokens & Sessions',
+                  subtitle: 'Manage Personal Access Tokens & active sessions',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AccountSecurityScreen()),
+                    );
+                  },
+                ),
+                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 SwitchListTile(
                   secondary: Container(
                     padding: const EdgeInsets.all(9),
@@ -293,6 +450,28 @@ class _SettingsScreenState extends State<SettingsScreen>
                   value: _biometricLockEnabled,
                   onChanged: _toggleBiometricLock,
                 ),
+                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                SwitchListTile(
+                  secondary: Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.screenshot_monitor_rounded,
+                      color: scheme.onSecondaryContainer,
+                      size: 20,
+                    ),
+                  ),
+                  title: const Text(
+                    'Block Screenshots',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text('Prevent screenshots & screen recording on this device'),
+                  value: _blockScreenshotsEnabled,
+                  onChanged: _toggleBlockScreenshots,
+                ),
               ],
             ),
           ),
@@ -302,19 +481,73 @@ class _SettingsScreenState extends State<SettingsScreen>
           Card(
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-            child: _buildNavTile(
-              context,
-              icon: Icons.folder_zip_outlined,
-              title: 'Backup & Restore',
-              subtitle: 'Import or export portable JSON backups & setup wizard',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => BackupRestoreScreen(onDataChanged: widget.onDataChanged),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.health_and_safety_rounded,
+                      color: scheme.onPrimaryContainer,
+                      size: 20,
+                    ),
                   ),
-                );
-              },
+                  title: const Text(
+                    'Health Connect',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    _healthConnectSubtitle(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  value: _healthConnectEnabled,
+                  onChanged: _toggleHealthConnect,
+                ),
+                if (_healthConnectEnabled) ...[
+                  Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                  ListTile(
+                    leading: const SizedBox(width: 38),
+                    title: const Text(
+                      'Import Last 7 Days',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Encrypted client-side before syncing if E2EE is enabled',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    trailing: _isImportingHealth
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : FilledButton.tonal(
+                            onPressed: _importHealthConnectNow,
+                            child: const Text('Sync Now'),
+                          ),
+                  ),
+                ],
+                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                _buildNavTile(
+                  context,
+                  icon: Icons.folder_zip_outlined,
+                  title: 'Backup & Restore',
+                  subtitle: 'Import or export portable JSON backups & setup wizard',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => BackupRestoreScreen(onDataChanged: widget.onDataChanged),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -424,7 +657,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                'Pawsitive App v1.2.0 (Build 4)',
+                'Pawsitive App v1.3.0 (Build 5)',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: theme.colorScheme.onSurface,

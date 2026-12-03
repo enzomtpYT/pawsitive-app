@@ -11,6 +11,23 @@ class TagRepository {
 
   Future<void> saveCategory(CategoryItem category) => _localDB.upsertCategory(category);
 
+  Future<void> renameCategory(
+    String id,
+    String newName, {
+    String? unit,
+    double? goalValue,
+    String? goalPeriod,
+    bool updateGoal = false,
+  }) =>
+      _localDB.renameCategory(
+        id,
+        newName,
+        unit: unit,
+        goalValue: goalValue,
+        goalPeriod: goalPeriod,
+        updateGoal: updateGoal,
+      );
+
   Future<void> deleteCategory(String id) => _localDB.deleteCategory(id);
 
   Future<void> reorderCategories(List<String> orderedIds) =>

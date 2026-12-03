@@ -48,6 +48,9 @@ Pawsitive employs a **Hybrid Local-First Architecture** with SQLite as the autho
 - **Self-Healing Taxonomy**:
   - Category display names and reminder alarm titles must be sanitized to strip corrupted JSON envelope strings before rendering or scheduling alarms.
 
+### Wear OS Companion Data Layer Invariant
+- `App/` (`applicationId = "com.enzomtp.pawsitive"`) and `WatchApp/` (`applicationId = "com.enzomtp.pawsitive"`, Kotlin `namespace = "party.enzomtp.pawsitive.watch"`) MUST share the **exact same `applicationId` and signing keystore** so Play Services Wear OS Data Layer delivers Bluetooth server-URL sync, Auto-Pair, wrist Quick Mood E2EE check-ins, and offline telemetry relay between phone and watch.
+
 ### Versioning & Compatibility Handshake Invariants
 - **Settings Version Footer**:
   - The bottom of the Settings screen must display the client version and live server compatibility status.

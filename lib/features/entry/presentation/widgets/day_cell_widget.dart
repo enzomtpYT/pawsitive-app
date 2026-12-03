@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../domain/models/day_entry.dart';
 import '../../domain/models/mood_score.dart';
 import '../extensions/mood_palette_ui.dart';
@@ -23,21 +24,29 @@ class DayCellWidget extends StatelessWidget {
     this.fontSize = 15,
   });
 
-  static const List<String> _monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
+  /// Returns a WCAG-AA contrast-aware foreground color (`Colors.white` or `Colors.black87`)
+  /// for a given mood background color using `ThemeData.estimateBrightnessForColor`.
+  static Color contrastTextColorFor(Color background) {
+    return ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hasLogged = entry != null;
     final hasNotes = entry?.notes != null && entry!.notes!.trim().isNotEmpty;
-    final scores = entry?.scores ?? (entry != null ? [entry!.score] : []);
+    final scores = entry != null
+        ? (entry!.scores.isNotEmpty ? entry!.scores : [entry!.score])
+        : const <int>[];
 
+    Color? primaryBgColor;
     Decoration cellDecoration;
     if (scores.length > 1) {
       final gradientColors = scores.map((s) => palette.getColorForScore(s)).toList();
+      primaryBgColor = gradientColors[gradientColors.length ~/ 2];
+      final borderColor = contrastTextColorFor(primaryBgColor);
       cellDecoration = BoxDecoration(
         gradient: LinearGradient(
           colors: gradientColors,
@@ -45,7 +54,7 @@ class DayCellWidget extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(borderRadius),
-        border: isToday ? Border.all(color: Colors.white, width: 2.5) : null,
+        border: isToday ? Border.all(color: borderColor, width: 2.5) : null,
         boxShadow: [
           BoxShadow(
             color: gradientColors.first.withValues(alpha: 0.35),
@@ -56,10 +65,12 @@ class DayCellWidget extends StatelessWidget {
       );
     } else if (scores.length == 1) {
       final color = palette.getColorForScore(scores.first);
+      primaryBgColor = color;
+      final borderColor = contrastTextColorFor(color);
       cellDecoration = BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: isToday ? Border.all(color: Colors.white, width: 2.5) : null,
+        border: isToday ? Border.all(color: borderColor, width: 2.5) : null,
         boxShadow: [
           BoxShadow(
             color: color.withValues(alpha: 0.3),
@@ -77,39 +88,56 @@ class DayCellWidget extends StatelessWidget {
       );
     }
 
-    return Tooltip(
-      message: '${date.day} ${_monthNames[date.month - 1]}: ${hasLogged ? "Scores: $scores" : "Not logged"}',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => onDayTap(date, entry),
-          borderRadius: BorderRadius.circular(borderRadius),
-          child: Container(
-            decoration: cellDecoration,
-            child: Stack(
-              children: [
-                Center(
-                  child: Text(
-                    '${date.day}',
-                    style: TextStyle(
-                      fontSize: fontSize,
-                      fontWeight: isToday ? FontWeight.w900 : FontWeight.bold,
-                      color: hasLogged ? Colors.white : theme.colorScheme.onSurface,
+    final foregroundColor = hasLogged && primaryBgColor != null
+        ? contrastTextColorFor(primaryBgColor)
+        : theme.colorScheme.onSurface;
+    final formattedDate = DateFormat.yMMMMd().format(date);
+    final semanticLabel = hasLogged
+        ? '$formattedDate${isToday ? ', today' : ''}, mood ${MoodScore.fromValue(scores.last).label} (${scores.join(', ')})'
+            '${hasNotes ? ', has notes' : ''}'
+        : '$formattedDate${isToday ? ', today' : ''}, not logged';
+
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: Tooltip(
+        message: semanticLabel,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => onDayTap(date, entry),
+            borderRadius: BorderRadius.circular(borderRadius),
+            child: Container(
+              decoration: cellDecoration,
+              child: Stack(
+                children: [
+                  Center(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        '${date.day}',
+                        style: TextStyle(
+                          fontSize: fontSize,
+                          fontWeight: isToday ? FontWeight.w900 : FontWeight.bold,
+                          color: foregroundColor,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                // Note badge indicator
-                if (hasNotes)
-                  Positioned(
-                    top: 3,
-                    right: 3,
-                    child: Icon(
-                      Icons.sticky_note_2_rounded,
-                      size: fontSize * 0.85,
-                      color: Colors.white.withValues(alpha: 0.9),
+                  // Note badge indicator
+                  if (hasNotes)
+                    Positioned(
+                      top: 3,
+                      right: 3,
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          Icons.sticky_note_2_rounded,
+                          size: fontSize * 0.85,
+                          color: foregroundColor.withValues(alpha: 0.9),
+                        ),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

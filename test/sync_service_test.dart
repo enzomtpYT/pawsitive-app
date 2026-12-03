@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:pawsitive/core/crypto/e2ee_service.dart';
 import 'package:pawsitive/core/database/local_database.dart';
 import 'package:pawsitive/core/network/sync_service.dart';
+import 'package:pawsitive/core/security/secure_storage_service.dart';
 import 'package:pawsitive/features/entry/data/datasources/custom_palette_service.dart';
 import 'package:pawsitive/features/entry/domain/models/category_item.dart';
 import 'package:pawsitive/features/entry/domain/models/day_entry.dart';
@@ -36,6 +38,8 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    SecureStorageService.instance.setAdapterForTesting(InMemorySecureStorageAdapter());
+    await E2eeService.instance.resetForTesting(status: VaultStatus.off);
     final db = await LocalDatabase.instance.database;
     await db.delete('day_entries');
     await db.delete('custom_tags');
@@ -47,13 +51,13 @@ void main() {
       final sync = SyncService();
       expect((await sync.syncNow()).success, isFalse);
 
-      await sync.setBaseUrl('http://test.backend');
+      await sync.setBaseUrl('https://test.backend');
       expect((await sync.syncNow()).success, isFalse); // token still empty
     });
 
     test('syncNow pushes local data and pulls delta updates with LWW resolution', () async {
       final sync = SyncService();
-      await sync.setBaseUrl('http://test.backend');
+      await sync.setBaseUrl('https://test.backend');
       await sync.setToken('valid_jwt_token');
 
       final db = LocalDatabase.instance;
@@ -261,12 +265,13 @@ void main() {
       expect(prefs.getInt('last_sync_timestamp'), 6000);
       expect(prefs.getString('app_theme_mode'), 'amoled');
       expect(prefs.getString('active_palette_id'), 'sunset');
-      expect(prefs.getBool('biometric_lock_enabled'), isTrue);
+      // H9: Biometric app lock is strictly device-local and must NOT be overwritten by cloud sync
+      expect(prefs.getBool('biometric_lock_enabled'), isNull);
     });
 
     test('LWW conflict resolution: older remote entry does not overwrite newer local entry', () async {
       final sync = SyncService();
-      await sync.setBaseUrl('http://test.backend');
+      await sync.setBaseUrl('https://test.backend');
       await sync.setToken('valid_jwt_token');
 
       final db = LocalDatabase.instance;

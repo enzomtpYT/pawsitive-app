@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:intl/intl.dart';
+import '../../../../core/health/health_connect_service.dart';
+import '../../../../core/media/audio_memo_service.dart';
+import '../../domain/habit_goal_helper.dart';
 import '../../domain/models/mood_score.dart';
 import '../../domain/models/day_entry.dart';
 import '../../domain/models/category_item.dart';
@@ -11,6 +15,7 @@ import '../widgets/emotion_evolution_track.dart';
 import '../widgets/emotion_timeline_card.dart';
 import '../widgets/markdown_toolbar.dart';
 import '../widgets/photo_memories_card.dart';
+import '../widgets/voice_memos_card.dart';
 
 class DayDetailScreen extends StatefulWidget {
   final DateTime date;
@@ -40,25 +45,111 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   late DateTime _currentDate;
   DayEntry? _currentEntry;
   late List<int> _scores;
+  List<int> _scoreTimestamps = [];
   late TextEditingController _notesController;
   final Set<String> _selectedEmotions = {};
   final Set<String> _selectedActivities = {};
+  final Map<String, Set<String>> _categoryKnownTags = {};
+  final Map<String, Set<String>> _selectedTagsByCategory = {};
+  final Set<String> _unassignedTags = {};
   final Map<String, double> _habitValues = {};
+  Map<String, double> _healthMetrics = {};
   List<String> _images = [];
+  List<AudioAttachment> _audioNotes = [];
+  List<DayEntry> _allEntriesForGoals = [];
   List<CategoryItem> _categories = [];
   bool _isLoading = true;
   bool _isEditing = false;
   bool _isNotesPreview = false;
+  bool _isDictating = false;
+  String _dictationBaseText = '';
   bool _isDeleting = false;
   bool _isSaving = false;
   int _slideDirection = 1;
   double _dragDeltaX = 0;
 
-  static const List<String> _monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
-  static const List<String> _weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  bool _isEmotionCategory(CategoryItem cat) =>
+      cat.id == 'cat_emotions' || cat.name.toLowerCase() == 'emotions';
+
+  void _partitionEntryTags() {
+    _selectedTagsByCategory.clear();
+    _unassignedTags.clear();
+
+    final nonEmotionTagCats = _categories
+        .where((c) => c.type == CategoryType.tags && !_isEmotionCategory(c))
+        .toList();
+    for (final cat in _categories) {
+      if (cat.type == CategoryType.tags) {
+        _selectedTagsByCategory[cat.id] = _isEmotionCategory(cat)
+            ? Set<String>.from(_selectedEmotions)
+            : <String>{};
+      }
+    }
+
+    if (nonEmotionTagCats.isEmpty) {
+      _unassignedTags.addAll(_selectedActivities);
+      return;
+    }
+
+    final primaryActivitiesCat = nonEmotionTagCats.firstWhere(
+      (c) => c.id == 'cat_activities' || c.name.toLowerCase() == 'activities',
+      orElse: () => nonEmotionTagCats.first,
+    );
+
+    for (final tag in _selectedActivities) {
+      final lower = tag.trim().toLowerCase();
+      bool matchedAny = false;
+      for (final cat in nonEmotionTagCats) {
+        final known = _categoryKnownTags[cat.id];
+        if (known != null && known.contains(lower)) {
+          _selectedTagsByCategory[cat.id]!.add(tag);
+          matchedAny = true;
+        }
+      }
+      if (!matchedAny) {
+        _selectedTagsByCategory[primaryActivitiesCat.id]!.add(tag);
+      }
+    }
+  }
+
+  void _rebuildSelectedActivitiesUnion() {
+    _selectedActivities.clear();
+    for (final cat in _categories) {
+      if (cat.type == CategoryType.tags && !_isEmotionCategory(cat)) {
+        final bucket = _selectedTagsByCategory[cat.id];
+        if (bucket != null) {
+          _selectedActivities.addAll(bucket);
+        }
+      }
+    }
+    _selectedActivities.addAll(_unassignedTags);
+  }
+
+  void _updateCategoryTagSelection(CategoryItem cat, Set<String> updated) {
+    if (_isEmotionCategory(cat)) {
+      _selectedEmotions
+        ..clear()
+        ..addAll(updated);
+      _selectedTagsByCategory[cat.id] = Set<String>.from(updated);
+    } else {
+      _selectedTagsByCategory[cat.id] = Set<String>.from(updated);
+      final known = _categoryKnownTags.putIfAbsent(cat.id, () => <String>{});
+      for (final tag in updated) {
+        known.add(tag.trim().toLowerCase());
+      }
+      _rebuildSelectedActivitiesUnion();
+    }
+  }
+
+  void _removeTagFromCategory(CategoryItem cat, String tag) {
+    if (_isEmotionCategory(cat)) {
+      _selectedEmotions.remove(tag);
+      _selectedTagsByCategory[cat.id]?.remove(tag);
+    } else {
+      _selectedTagsByCategory[cat.id]?.remove(tag);
+      _rebuildSelectedActivitiesUnion();
+    }
+  }
 
   @override
   void initState() {
@@ -74,11 +165,14 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     _scores = entry?.scores.isNotEmpty == true
         ? List.from(entry!.scores)
         : (entry != null ? [entry.score] : []);
+    _scoreTimestamps = entry != null ? List<int>.from(entry.scoreTimestamps) : [];
     _notesController.text = entry?.notes ?? '';
     _selectedEmotions.clear();
     _selectedActivities.clear();
     _habitValues.clear();
+    _healthMetrics = entry != null ? Map<String, double>.from(entry.healthMetrics) : {};
     _images = [];
+    _audioNotes = entry != null ? List<AudioAttachment>.from(entry.audioNotes) : [];
 
     if (entry != null) {
       // Filled days open in compact Preview Mode unless explicitly launched for editing (e.g., from a reminder)
@@ -93,16 +187,45 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       _isEditing = true;
       _isNotesPreview = false;
     }
+    if (_categories.isNotEmpty) {
+      _partitionEntryTags();
+    }
+    _hydrateCachedHealthMetrics();
+  }
+
+  Future<void> _hydrateCachedHealthMetrics() async {
+    final dateStr = HabitGoalHelper.formatIsoDate(_currentDate);
+    final cached = await HealthConnectService.instance.getCachedMetricsForDate(dateStr);
+    if (!mounted || cached.isEmpty) return;
+    final merged = <String, double>{...cached, ..._healthMetrics};
+    if (merged.length != _healthMetrics.length) {
+      setState(() => _healthMetrics = merged);
+    }
   }
 
   Future<void> _loadCategories() async {
     try {
       final cats = await _tagRepo.getAllCategories();
+      final knownTagsMap = <String, Set<String>>{};
+      for (final cat in cats) {
+        if (cat.type == CategoryType.tags) {
+          final catTags = await _tagRepo.getTagsForCategory(cat.id);
+          knownTagsMap[cat.id] =
+              catTags.map((t) => t.name.trim().toLowerCase()).toSet();
+        }
+      }
       if (mounted) {
         setState(() {
           _categories = cats;
+          _categoryKnownTags
+            ..clear()
+            ..addAll(knownTagsMap);
+          _partitionEntryTags();
           _isLoading = false;
         });
+      }
+      if (cats.any((c) => c.hasGoal && c.goalPeriod == 'weekly')) {
+        _loadWeeklyEntriesForGoals();
       }
     } catch (_) {
       if (mounted) {
@@ -111,8 +234,77 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     }
   }
 
+  Future<void> _loadWeeklyEntriesForGoals() async {
+    try {
+      final entries = await _entryRepo.getAllEntries();
+      if (mounted) {
+        setState(() => _allEntriesForGoals = entries);
+      }
+    } catch (_) {
+      // Weekly goal context is non-blocking
+    }
+  }
+
+  void _ensureTimestampsAligned() {
+    while (_scoreTimestamps.length < _scores.length) {
+      _scoreTimestamps.add(0);
+    }
+    if (_scoreTimestamps.length > _scores.length) {
+      _scoreTimestamps.removeRange(_scores.length, _scoreTimestamps.length);
+    }
+  }
+
+  void _addScoreWithTimestamp(int score) {
+    _ensureTimestampsAligned();
+    _scores.add(score);
+    _scoreTimestamps.add(DateTime.now().toUtc().millisecondsSinceEpoch);
+  }
+
+  Future<void> _toggleDictation() async {
+    if (_isDictating) {
+      await AudioMemoService.instance.stopDictation();
+      if (mounted) setState(() => _isDictating = false);
+      return;
+    }
+    _dictationBaseText = _notesController.text;
+    final started = await AudioMemoService.instance.startDictation(
+      onResult: (text, isFinal) {
+        if (!mounted) return;
+        final trimmed = text.trim();
+        if (trimmed.isNotEmpty) {
+          final prefix = _dictationBaseText.trimRight();
+          final combined = prefix.isEmpty ? trimmed : '$prefix $trimmed';
+          _notesController.text = combined;
+          _notesController.selection =
+              TextSelection.collapsed(offset: combined.length);
+        }
+        if (isFinal) {
+          setState(() => _isDictating = false);
+        }
+      },
+      onError: (_) {
+        if (mounted) {
+          setState(() => _isDictating = false);
+        }
+      },
+    );
+    if (!mounted) return;
+    if (!started) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Speech recognition unavailable or microphone permission denied.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _isDictating = true);
+  }
+
   @override
   void dispose() {
+    if (_isDictating) {
+      AudioMemoService.instance.stopDictation();
+    }
     _notesController.dispose();
     super.dispose();
   }
@@ -125,6 +317,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         _selectedEmotions.isEmpty &&
         _selectedActivities.isEmpty &&
         _images.isEmpty &&
+        _audioNotes.isEmpty &&
         _habitValues.values.every((v) => v <= 0)) {
       return null;
     }
@@ -145,18 +338,25 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       normalizedHabits[habitName] = val;
     }
 
+    final cleanTimestamps = _scoreTimestamps.any((t) => t > 0)
+        ? List<int>.from(_scoreTimestamps.take(_scores.length))
+        : const <int>[];
+
     return DayEntry(
       id: _currentEntry?.id,
       userId: _currentEntry?.userId,
       date: dateStr,
       score: _primaryScore,
       scores: _scores.isNotEmpty ? _scores : [3],
+      scoreTimestamps: cleanTimestamps,
       paletteId: widget.palette.id,
       notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
       tags: _selectedActivities.toList(),
       emotions: _selectedEmotions.toList(),
       images: _images.toList(),
+      audioNotes: _audioNotes.toList(),
       habits: normalizedHabits,
+      healthMetrics: Map<String, double>.from(_healthMetrics),
       createdAt: _currentEntry?.createdAt,
       isSynced: false,
     );
@@ -218,8 +418,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   Future<void> _deleteCurrentEntry() async {
     final dateStr =
         '${_currentDate.year}-${_currentDate.month.toString().padLeft(2, '0')}-${_currentDate.day.toString().padLeft(2, '0')}';
-    final formattedDate =
-        '${_monthNames[_currentDate.month - 1]} ${_currentDate.day}, ${_currentDate.year}';
+    final formattedDate = DateFormat.yMMMd().format(_currentDate);
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -346,8 +545,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final date = _currentDate;
-    final formattedDate =
-        '${_monthNames[date.month - 1]} ${date.day}, ${date.year} ${_weekdayNames[date.weekday - 1]}';
+    final formattedDate = DateFormat.yMMMEd().format(date);
 
     return PopScope(
       canPop: true,
@@ -509,8 +707,10 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
     for (final cat in _categories) {
       if (cat.type != CategoryType.tags) continue;
-      final isEmotion = cat.id == 'cat_emotions' || cat.name.toLowerCase() == 'emotions';
-      final set = isEmotion ? _selectedEmotions : _selectedActivities;
+      final isEmotion = _isEmotionCategory(cat);
+      final set = isEmotion
+          ? _selectedEmotions
+          : (_selectedTagsByCategory[cat.id] ?? const <String>{});
       if (isEmotion) showedEmotions = true;
       if (!isEmotion) showedActivities = true;
       if (set.isNotEmpty) {
@@ -553,6 +753,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
     final hasNotes = _notesController.text.trim().isNotEmpty;
     final hasPhotos = _images.isNotEmpty;
+    final hasAudio = _audioNotes.isNotEmpty;
+    final hasHealth = _healthMetrics.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -713,7 +915,13 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           ),
         ],
 
-        // Notes Card (ABOVE Photos)
+        // Health Summary Card (Health Connect & HRV)
+        if (hasHealth) ...[
+          const SizedBox(height: 10),
+          _buildHealthSummaryCard(theme),
+        ],
+
+        // Notes Card (ABOVE Voice Memos & Photos)
         if (hasNotes) ...[
           const SizedBox(height: 10),
           Card(
@@ -745,6 +953,17 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           ),
         ],
 
+        // Encrypted Voice Memos (Preview Mode)
+        if (hasAudio) ...[
+          const SizedBox(height: 10),
+          VoiceMemosCard(
+            audioNotes: _audioNotes,
+            entryId: _currentEntry?.id,
+            readOnly: true,
+            onAudioNotesChanged: (_) {},
+          ),
+        ],
+
         // Photos Card (ALWAYS LAST)
         if (hasPhotos) ...[
           const SizedBox(height: 10),
@@ -769,7 +988,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           height: 105,
           onInitialScoreSelected: (score) {
             setState(() {
-              _scores.add(score);
+              _addScoreWithTimestamp(score);
             });
           },
         ),
@@ -777,6 +996,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
         EmotionTimelineCard(
           scores: _scores,
+          scoreTimestamps: _scoreTimestamps,
           palette: widget.palette,
           onScoreChanged: (index, newScore) {
             setState(() {
@@ -787,28 +1007,48 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
             setState(() {
               if (_scores.length > 1) {
                 _scores.removeAt(index);
+                if (index < _scoreTimestamps.length) {
+                  _scoreTimestamps.removeAt(index);
+                }
               }
             });
           },
           onAddScore: (score) {
             setState(() {
-              _scores.add(score);
+              _addScoreWithTimestamp(score);
             });
           },
           onReorder: (oldIndex, newIndex) {
             setState(() {
+              _ensureTimestampsAligned();
               final item = _scores.removeAt(oldIndex);
               _scores.insert(newIndex, item);
+              final ts = _scoreTimestamps.removeAt(oldIndex);
+              _scoreTimestamps.insert(newIndex, ts);
+            });
+          },
+          onTimestampChanged: (index, timestampMs) {
+            setState(() {
+              _ensureTimestampsAligned();
+              if (index >= 0 && index < _scoreTimestamps.length) {
+                _scoreTimestamps[index] = timestampMs;
+              }
             });
           },
         ),
+        if (_healthMetrics.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _buildHealthSummaryCard(theme),
+        ],
         const SizedBox(height: 8),
 
         // Dynamic Categories (Tags, Counters, Durations)
         ..._categories.map((cat) {
           if (cat.type == CategoryType.tags) {
-            final isEmotion = cat.id == 'cat_emotions' || cat.name.toLowerCase() == 'emotions';
-            final selectedList = isEmotion ? _selectedEmotions : _selectedActivities;
+            final isEmotion = _isEmotionCategory(cat);
+            final selectedList = isEmotion
+                ? _selectedEmotions
+                : (_selectedTagsByCategory[cat.id] ??= <String>{});
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: _buildTagSectionCard(
@@ -817,11 +1057,9 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                 onAddTap: () => _openTagPicker(
                   cat,
                   selectedList,
-                  (s) => setState(() => selectedList
-                    ..clear()
-                    ..addAll(s)),
+                  (s) => _updateCategoryTagSelection(cat, s),
                 ),
-                onDeleteTag: (t) => setState(() => selectedList.remove(t)),
+                onDeleteTag: (t) => setState(() => _removeTagFromCategory(cat, t)),
               ),
             );
           } else if (cat.type == CategoryType.counter) {
@@ -834,60 +1072,69 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            cat.name,
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (cat.unit != null)
-                            Text(
-                              cat.unit!,
-                              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        IconButton.filledTonal(
-                          icon: const Icon(Icons.remove_rounded, size: 18),
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          onPressed: currentVal > 0
-                              ? () => setState(() {
-                                    _habitValues[cat.name] = currentVal - 1;
-                                    _habitValues.remove(cat.id);
-                                  })
-                              : null,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Text(
-                            '${currentVal.toInt()}',
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                cat.name,
+                                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (cat.unit != null)
+                                Text(
+                                  cat.unit!,
+                                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11),
+                                ),
+                            ],
                           ),
                         ),
-                        IconButton.filled(
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          onPressed: () => setState(() {
-                            _habitValues[cat.name] = currentVal + 1;
-                            _habitValues.remove(cat.id);
-                          }),
+                        const SizedBox(width: 8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton.filledTonal(
+                              icon: const Icon(Icons.remove_rounded, size: 18),
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                              onPressed: currentVal > 0
+                                  ? () => setState(() {
+                                        _habitValues[cat.name] = currentVal - 1;
+                                        _habitValues.remove(cat.id);
+                                      })
+                                  : null,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              child: Text(
+                                '${currentVal.toInt()}',
+                                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            IconButton.filled(
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                              onPressed: () => setState(() {
+                                _habitValues[cat.name] = currentVal + 1;
+                                _habitValues.remove(cat.id);
+                              }),
+                            ),
+                          ],
                         ),
                       ],
                     ),
+                    if (cat.hasGoal) ...[
+                      const SizedBox(height: 6),
+                      _buildGoalProgressRow(theme, cat, currentVal),
+                    ],
                   ],
                 ),
               ),
@@ -995,6 +1242,10 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                         ],
                       ],
                     ),
+                    if (cat.hasGoal) ...[
+                      const SizedBox(height: 8),
+                      _buildGoalProgressRow(theme, cat, currentVal),
+                    ],
                   ],
                 ),
               ),
@@ -1045,24 +1296,49 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       'Notes',
                       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
                     ),
-                    TextButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _isNotesPreview = !_isNotesPreview;
-                        });
-                      },
-                      icon: Icon(
-                        _isNotesPreview ? Icons.edit_outlined : Icons.visibility_outlined,
-                        size: 15,
-                      ),
-                      label: Text(
-                        _isNotesPreview ? 'Write' : 'Preview',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!_isNotesPreview)
+                          TextButton.icon(
+                            onPressed: _toggleDictation,
+                            icon: Icon(
+                              _isDictating ? Icons.stop_circle_rounded : Icons.mic_none_rounded,
+                              size: 15,
+                              color: _isDictating ? theme.colorScheme.error : null,
+                            ),
+                            label: Text(
+                              _isDictating ? 'Listening...' : 'Dictate',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _isDictating ? theme.colorScheme.error : null,
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                            ),
+                          ),
+                        TextButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _isNotesPreview = !_isNotesPreview;
+                            });
+                          },
+                          icon: Icon(
+                            _isNotesPreview ? Icons.edit_outlined : Icons.visibility_outlined,
+                            size: 15,
+                          ),
+                          label: Text(
+                            _isNotesPreview ? 'Write' : 'Preview',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1121,6 +1397,18 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         ),
         const SizedBox(height: 10),
 
+        // Encrypted Voice Memos Card
+        VoiceMemosCard(
+          audioNotes: _audioNotes,
+          entryId: _currentEntry?.id,
+          onAudioNotesChanged: (updated) {
+            setState(() {
+              _audioNotes = updated;
+            });
+          },
+        ),
+        const SizedBox(height: 10),
+
         // Photos & Memories Card (ALWAYS LAST INPUT)
         PhotoMemoriesCard(
           images: _images,
@@ -1131,6 +1419,189 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           },
         ),
       ],
+    );
+  }
+
+  Widget _buildGoalProgressRow(
+    ThemeData theme,
+    CategoryItem cat,
+    double currentDayVal,
+  ) {
+    final progress = HabitGoalHelper.computeProgress(
+      category: cat,
+      currentDayValue: currentDayVal,
+      currentDate: _currentDate,
+      weekEntries: _allEntriesForGoals,
+    );
+    if (progress == null) return const SizedBox.shrink();
+
+    final scheme = theme.colorScheme;
+    const achievedColor = Color(0xFF4CAF50);
+    final barColor = progress.isAchieved ? achievedColor : scheme.primary;
+
+    String fmt(double v) {
+      if (cat.type == CategoryType.duration) return _formatDuration(v.round());
+      final numStr = v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+      if (cat.unit != null && cat.unit!.trim().isNotEmpty) {
+        return '$numStr ${cat.unit}';
+      }
+      return numStr;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (progress.isAchieved)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 4),
+                    child: Icon(Icons.check_circle_rounded, size: 14, color: achievedColor),
+                  ),
+                Text(
+                  progress.period == 'weekly' ? 'Weekly Goal' : 'Daily Goal',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: progress.isAchieved ? achievedColor : scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              '${fmt(progress.currentValue)} / ${fmt(progress.targetValue)} (${progress.percent}%)',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: barColor,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: progress.ratio,
+            minHeight: 6,
+            backgroundColor: scheme.surfaceContainerHighest,
+            valueColor: AlwaysStoppedAnimation<Color>(barColor),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHealthSummaryCard(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final items = <({IconData icon, String label, String value})>[];
+
+    final sleepMin = _healthMetrics['sleep_minutes'];
+    if (sleepMin != null && sleepMin > 0) {
+      final deep = _healthMetrics['deep_sleep_min'];
+      final rem = _healthMetrics['rem_sleep_min'];
+      final extra = (deep != null || rem != null)
+          ? ' (${deep != null ? 'D ${_formatDuration(deep.round())}' : ''}${deep != null && rem != null ? ' · ' : ''}${rem != null ? 'R ${_formatDuration(rem.round())}' : ''})'
+          : '';
+      items.add((
+        icon: Icons.bedtime_rounded,
+        label: 'Sleep',
+        value: '${_formatDuration(sleepMin.round())}$extra',
+      ));
+    }
+    final steps = _healthMetrics['steps'];
+    if (steps != null && steps > 0) {
+      items.add((
+        icon: Icons.directions_walk_rounded,
+        label: 'Steps',
+        value: NumberFormat.decimalPattern().format(steps.round()),
+      ));
+    }
+    final kcal = _healthMetrics['active_kcal'];
+    if (kcal != null && kcal > 0) {
+      items.add((
+        icon: Icons.local_fire_department_rounded,
+        label: 'Active',
+        value: '${kcal.round()} kcal',
+      ));
+    }
+    final rhr = _healthMetrics['resting_hr'];
+    if (rhr != null && rhr > 0) {
+      items.add((
+        icon: Icons.favorite_outline_rounded,
+        label: 'Resting HR',
+        value: '${rhr.round()} bpm',
+      ));
+    }
+    final hrv = _healthMetrics['hrv_rmssd_ms'];
+    if (hrv != null && hrv > 0) {
+      items.add((
+        icon: Icons.monitor_heart_rounded,
+        label: 'HRV RMSSD',
+        value: '${hrv.toStringAsFixed(1)} ms',
+      ));
+    }
+
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.health_and_safety_rounded, size: 16, color: scheme.primary),
+                const SizedBox(width: 6),
+                Text(
+                  'Health Summary',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: items.map((item) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(item.icon, size: 15, color: scheme.primary),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${item.label}: ',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        item.value,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

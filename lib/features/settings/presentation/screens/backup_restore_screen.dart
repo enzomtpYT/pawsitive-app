@@ -68,7 +68,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'You can find this file in your Downloads or device file manager.',
+              'You can share this backup or save a copy to your device storage.',
               style: TextStyle(
                 fontSize: 12,
                 color: Theme.of(ctx).colorScheme.onSurfaceVariant,
@@ -77,6 +77,19 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
           ],
         ),
         actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.share_rounded, size: 16),
+            label: const Text('Share'),
+            onPressed: () async {
+              final ok = await _backupService.shareBackupFile(file);
+              if (!ctx.mounted) return;
+              if (!ok) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Share sheet unavailable; copy file path instead')),
+                );
+              }
+            },
+          ),
           TextButton.icon(
             icon: const Icon(Icons.copy_rounded, size: 16),
             label: const Text('Copy Path'),
@@ -94,6 +107,34 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _exportBackup({required bool v2}) async {
+    try {
+      // Prefer native Android Storage Access Framework (SAF) save dialog when available
+      final savedViaSaf = await _backupService.saveBackupViaSaf(v2: v2);
+      if (savedViaSaf) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              v2 ? 'Full V2 backup saved to chosen location!' : 'Legacy V1 JSON backup saved!',
+            ),
+          ),
+        );
+        return;
+      }
+
+      // Fallback to Scoped-Storage-safe app exports directory + FileProvider Share Sheet
+      final file = await _backupService.exportToFile(v2: v2);
+      if (!mounted) return;
+      await _showExportSuccessDialog(file);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export error: $e')),
+      );
+    }
   }
 
   @override
@@ -149,21 +190,16 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                     },
                   ),
                   const SizedBox(height: 10),
-                  OutlinedButton.icon(
+                  FilledButton.icon(
                     icon: const Icon(Icons.file_download_rounded),
-                    label: const Text('Export JSON Backup'),
-                    onPressed: () async {
-                      try {
-                        final file = await _backupService.exportToFile();
-                        if (!context.mounted) return;
-                        await _showExportSuccessDialog(file);
-                      } catch (e) {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Export error: $e')),
-                        );
-                      }
-                    },
+                    label: const Text('Export Full Backup (V2)'),
+                    onPressed: () => _exportBackup(v2: true),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.code_rounded),
+                    label: const Text('Export Standard JSON (Legacy V1)'),
+                    onPressed: () => _exportBackup(v2: false),
                   ),
                 ],
               ),
