@@ -9,6 +9,9 @@
 
 > A clean, privacy-first, Material Design 3 daily habit and mood tracking application built for Android. Features a local-first SQLite architecture, rich visual statistics, flexible tag taxonomies, custom color palettes, Zero-Knowledge End-to-End Encryption (E2EE), and optional self-hosted cloud synchronization.
 
+> [!WARNING]
+> **AI-Generated ("Vibecoded") Software:** This project has been heavily vibecoded with AI assistance. It has **not** undergone a formal security audit and may contain bugs, architectural flaws, or security vulnerabilities. Use at your own risk and review the code before relying on it in production or with sensitive data.
+
 ---
 
 ## Table of Contents
