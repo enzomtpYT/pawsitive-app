@@ -26,6 +26,7 @@ import 'features/entry/presentation/widgets/fade_indexed_stack.dart';
 import 'core/security/biometric_service.dart';
 import 'core/security/app_lock_barrier.dart';
 import 'core/crypto/e2ee_service.dart';
+import 'core/health/health_connect_service.dart';
 import 'core/notifications/reminder_service.dart';
 
 void main() async {
@@ -348,6 +349,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       },
     );
+    unawaited(_runHealthAutoImport());
+  }
+
+  Future<void> _runHealthAutoImport() async {
+    final result = await HealthConnectService.instance.importIfStale(
+      cooldown: const Duration(hours: 24),
+      days: 7,
+    );
+    if (result != null && result.entriesUpdated > 0 && mounted) {
+      await _loadEntries();
+      _runAutoSync();
+    }
   }
 
   void _handleShortcutAction(String action) {
@@ -466,6 +479,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _runAutoSync();
       // Keep the rolling per-date reminder horizon topped up once per day
       ReminderService.instance.rescheduleAllActiveIfStale();
+      unawaited(_runHealthAutoImport());
     }
   }
 

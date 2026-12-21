@@ -225,11 +225,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
-  Future<void> _importHealthConnectNow() async {
+  Future<void> _importHealthConnectNow({int days = 7}) async {
     if (_isImportingHealth) return;
     setState(() => _isImportingHealth = true);
     try {
-      final result = await _healthConnectService.importRecentDays(days: 7);
+      final result = await _healthConnectService.importRecentDays(days: days);
       final lastMs = await _healthConnectService.getLastImportMs();
       if (result.entriesUpdated > 0) {
         widget.onDataChanged();
@@ -244,7 +244,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             content: Text(
               result.daysWithData > 0
                   ? 'Imported ${result.daysWithData} day(s) from $_healthPlatformName (${result.entriesUpdated} entry updated)'
-                  : 'No $_healthPlatformName sleep, step, or HRV records found in the last 7 days.',
+                  : 'No $_healthPlatformName sleep, step, or HRV records found in the last $days days.',
             ),
           ),
         );
@@ -256,6 +256,50 @@ class _SettingsScreenState extends State<SettingsScreen>
           SnackBar(content: Text('Failed to read $_healthPlatformName data.')),
         );
       }
+    }
+  }
+
+  Future<void> _pickHealthImportRange() async {
+    final days = await showModalBottomSheet<int>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Import Health History',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.today_rounded),
+              title: const Text('Last 7 days'),
+              onTap: () => Navigator.pop(ctx, 7),
+            ),
+            ListTile(
+              leading: const Icon(Icons.date_range_rounded),
+              title: const Text('Last 30 days'),
+              subtitle: const Text('Standard Health Connect history limit'),
+              onTap: () => Navigator.pop(ctx, 30),
+            ),
+            ListTile(
+              leading: const Icon(Icons.calendar_month_rounded),
+              title: const Text('Last 90 days'),
+              subtitle: const Text('Requires historical access if older than 30 days'),
+              onTap: () => Navigator.pop(ctx, 90),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (days != null && mounted) {
+      await _importHealthConnectNow(days: days);
     }
   }
 
@@ -527,13 +571,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ListTile(
                     leading: const SizedBox(width: 38),
                     title: const Text(
-                      'Import Last 7 Days',
+                      'Import Health Data',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: const Text(
-                      'Encrypted client-side before syncing if E2EE is enabled',
+                      'Auto-syncs daily (24h cooldown). Tap for 7d / 30d / 90d range.',
                       style: TextStyle(fontSize: 12),
                     ),
+                    onTap: _isImportingHealth ? null : _pickHealthImportRange,
                     trailing: _isImportingHealth
                         ? const SizedBox(
                             width: 20,
@@ -541,7 +586,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : FilledButton.tonal(
-                            onPressed: _importHealthConnectNow,
+                            onPressed: () => _importHealthConnectNow(days: 7),
                             child: const Text('Sync Now'),
                           ),
                   ),

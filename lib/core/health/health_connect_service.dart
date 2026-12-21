@@ -183,6 +183,30 @@ class HealthConnectService {
     }
   }
 
+  /// Silently imports the last [days] from Health Connect if the feature is
+  /// enabled, permissions are granted, and the last import is older than
+  /// [cooldown] (defaults to 24 hours / 1 day).
+  Future<HealthImportResult?> importIfStale({
+    Duration cooldown = const Duration(hours: 24),
+    int days = 7,
+    LocalDatabase? db,
+  }) async {
+    try {
+      if (!await isEnabled()) return null;
+      final lastMs = await getLastImportMs();
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      if (lastMs != null && (nowMs - lastMs) < cooldown.inMilliseconds) {
+        return null;
+      }
+      final availability = await checkAvailability();
+      if (availability != HealthConnectAvailability.available) return null;
+      if (!await hasPermissions()) return null;
+      return await importRecentDays(days: days, db: db);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Reads the last [days] from Android Health Connect, caches them locally,
   /// and merges them into matching SQLite `day_entries` (`isSynced: false` so
   /// they are client-side E2EE encrypted before any cloud push).
