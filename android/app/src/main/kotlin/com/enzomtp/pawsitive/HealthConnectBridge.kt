@@ -142,24 +142,72 @@ class HealthConnectBridge(private val activity: FragmentActivity) {
                 val resp = client.readRecords(
                     ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = range)
                 )
+                val sleepIntervalsByDay = mutableMapOf<String, MutableList<Pair<Instant, Instant>>>()
+                val deepIntervalsByDay = mutableMapOf<String, MutableList<Pair<Instant, Instant>>>()
+                val remIntervalsByDay = mutableMapOf<String, MutableList<Pair<Instant, Instant>>>()
+
                 for (rec in resp.records) {
                     val dayKey = rec.endTime.atZone(zone).toLocalDate().toString()
-                    val totalMin = Duration.between(rec.startTime, rec.endTime).toMinutes().toDouble()
-                    if (totalMin > 0) {
-                        sleepMinsByDay[dayKey] = (sleepMinsByDay[dayKey] ?: 0.0) + totalMin
-                    }
-                    for (stage in rec.stages) {
-                        val stageMin = Duration.between(stage.startTime, stage.endTime).toMinutes().toDouble()
-                        if (stageMin <= 0) continue
-                        when (stage.stage) {
-                            SleepSessionRecord.STAGE_TYPE_DEEP -> {
-                                deepMinsByDay[dayKey] = (deepMinsByDay[dayKey] ?: 0.0) + stageMin
-                            }
-                            SleepSessionRecord.STAGE_TYPE_REM -> {
-                                remMinsByDay[dayKey] = (remMinsByDay[dayKey] ?: 0.0) + stageMin
+                    if (rec.stages.isNotEmpty()) {
+                        for (stage in rec.stages) {
+                            if (!stage.endTime.isAfter(stage.startTime)) continue
+                            when (stage.stage) {
+                                SleepSessionRecord.STAGE_TYPE_DEEP -> {
+                                    deepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                        .add(stage.startTime to stage.endTime)
+                                    sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                        .add(stage.startTime to stage.endTime)
+                                }
+                                SleepSessionRecord.STAGE_TYPE_REM -> {
+                                    remIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                        .add(stage.startTime to stage.endTime)
+                                    sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                        .add(stage.startTime to stage.endTime)
+                                }
+                                SleepSessionRecord.STAGE_TYPE_LIGHT,
+                                SleepSessionRecord.STAGE_TYPE_SLEEPING -> {
+                                    sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                        .add(stage.startTime to stage.endTime)
+                                }
                             }
                         }
+                    } else if (rec.endTime.isAfter(rec.startTime)) {
+                        sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                            .add(rec.startTime to rec.endTime)
                     }
+                }
+
+                fun mergedMinutes(intervals: List<Pair<Instant, Instant>>): Double {
+                    if (intervals.isEmpty()) return 0.0
+                    val sorted = intervals.sortedBy { it.first }
+                    var curStart = sorted[0].first
+                    var curEnd = sorted[0].second
+                    var totalSec = 0L
+                    for (i in 1 until sorted.size) {
+                        val (s, e) = sorted[i]
+                        if (!s.isAfter(curEnd)) {
+                            if (e.isAfter(curEnd)) curEnd = e
+                        } else {
+                            totalSec += Duration.between(curStart, curEnd).seconds
+                            curStart = s
+                            curEnd = e
+                        }
+                    }
+                    totalSec += Duration.between(curStart, curEnd).seconds
+                    return totalSec / 60.0
+                }
+
+                for ((dayKey, intervals) in sleepIntervalsByDay) {
+                    val mins = mergedMinutes(intervals)
+                    if (mins > 0) sleepMinsByDay[dayKey] = mins
+                }
+                for ((dayKey, intervals) in deepIntervalsByDay) {
+                    val mins = mergedMinutes(intervals)
+                    if (mins > 0) deepMinsByDay[dayKey] = mins
+                }
+                for ((dayKey, intervals) in remIntervalsByDay) {
+                    val mins = mergedMinutes(intervals)
+                    if (mins > 0) remMinsByDay[dayKey] = mins
                 }
             } catch (_: SecurityException) {
                 // Permission revoked mid-session
