@@ -143,38 +143,64 @@ class HealthConnectBridge(private val activity: FragmentActivity) {
                 val resp = client.readRecords(
                     ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = range)
                 )
+                // Group sleep records by (dayKey -> dataOrigin package) so we never
+                // mix two competing trackers (e.g. Samsung Health + Sleep as Android)
+                // for the same day.
+                val recordsByDayAndOrigin = mutableMapOf<String, MutableMap<String, MutableList<SleepSessionRecord>>>()
+                for (rec in resp.records) {
+                    val dayKey = rec.endTime.atZone(zone).toLocalDate().toString()
+                    val origin = rec.metadata.dataOrigin.packageName
+                    recordsByDayAndOrigin
+                        .getOrPut(dayKey) { mutableMapOf() }
+                        .getOrPut(origin) { mutableListOf() }
+                        .add(rec)
+                }
+
                 val sleepIntervalsByDay = mutableMapOf<String, MutableList<Pair<Instant, Instant>>>()
                 val deepIntervalsByDay = mutableMapOf<String, MutableList<Pair<Instant, Instant>>>()
                 val remIntervalsByDay = mutableMapOf<String, MutableList<Pair<Instant, Instant>>>()
 
-                for (rec in resp.records) {
-                    val dayKey = rec.endTime.atZone(zone).toLocalDate().toString()
-                    if (rec.stages.isNotEmpty()) {
-                        for (stage in rec.stages) {
-                            if (!stage.endTime.isAfter(stage.startTime)) continue
-                            when (stage.stage) {
-                                SleepSessionRecord.STAGE_TYPE_DEEP -> {
-                                    deepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
-                                        .add(stage.startTime to stage.endTime)
-                                    sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
-                                        .add(stage.startTime to stage.endTime)
-                                }
-                                SleepSessionRecord.STAGE_TYPE_REM -> {
-                                    remIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
-                                        .add(stage.startTime to stage.endTime)
-                                    sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
-                                        .add(stage.startTime to stage.endTime)
-                                }
-                                SleepSessionRecord.STAGE_TYPE_LIGHT,
-                                SleepSessionRecord.STAGE_TYPE_SLEEPING -> {
-                                    sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
-                                        .add(stage.startTime to stage.endTime)
+                for ((dayKey, byOrigin) in recordsByDayAndOrigin) {
+                    // Prefer Samsung Health when present, else the origin with the most
+                    // detailed stage records, else the first origin.
+                    val chosenOrigin = byOrigin.entries.sortedWith(
+                        compareByDescending<Map.Entry<String, MutableList<SleepSessionRecord>>> {
+                            it.key.contains("shealth") || it.key.contains("samsung")
+                        }.thenByDescending { entry ->
+                            entry.value.sumOf { it.stages.size }
+                        }.thenByDescending { entry ->
+                            entry.value.size
+                        }
+                    ).first().key
+
+                    for (rec in byOrigin[chosenOrigin]!!) {
+                        if (rec.stages.isNotEmpty()) {
+                            for (stage in rec.stages) {
+                                if (!stage.endTime.isAfter(stage.startTime)) continue
+                                when (stage.stage) {
+                                    SleepSessionRecord.STAGE_TYPE_DEEP -> {
+                                        deepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                            .add(stage.startTime to stage.endTime)
+                                        sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                            .add(stage.startTime to stage.endTime)
+                                    }
+                                    SleepSessionRecord.STAGE_TYPE_REM -> {
+                                        remIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                            .add(stage.startTime to stage.endTime)
+                                        sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                            .add(stage.startTime to stage.endTime)
+                                    }
+                                    SleepSessionRecord.STAGE_TYPE_LIGHT,
+                                    SleepSessionRecord.STAGE_TYPE_SLEEPING -> {
+                                        sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                            .add(stage.startTime to stage.endTime)
+                                    }
                                 }
                             }
+                        } else if (rec.endTime.isAfter(rec.startTime)) {
+                            sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
+                                .add(rec.startTime to rec.endTime)
                         }
-                    } else if (rec.endTime.isAfter(rec.startTime)) {
-                        sleepIntervalsByDay.getOrPut(dayKey) { mutableListOf() }
-                            .add(rec.startTime to rec.endTime)
                     }
                 }
 
