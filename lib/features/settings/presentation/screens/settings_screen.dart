@@ -839,7 +839,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                context.l10n.setBAppVersion('1.3.0', '5'),
+                context.l10n.setBAppVersion('1.3.1', '6'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: theme.colorScheme.onSurface,

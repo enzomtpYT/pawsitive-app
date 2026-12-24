@@ -85,7 +85,7 @@ class SyncResult {
 class SyncService {
   static final SyncService instance = SyncService();
 
-  static const String clientVersion = '1.3.0';
+  static const String clientVersion = '1.3.1';
   static const int supportedProtocolVersion = 1;
 
   static const String _defaultBaseUrl = ''; // Configured by user in Settings

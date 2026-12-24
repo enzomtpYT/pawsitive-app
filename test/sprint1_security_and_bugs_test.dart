@@ -458,9 +458,9 @@ void main() {
       // 3. Exact match
       final matchClient = MockClient((_) async => http.Response(
             jsonEncode({
-              'version': '1.3.0',
+              'version': '1.3.1',
               'protocol_version': 1,
-              'min_client_version': '1.3.0',
+              'min_client_version': '1.3.1',
             }),
             200,
           ));
