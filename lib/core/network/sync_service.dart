@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,8 +11,10 @@ import '../../features/entry/domain/models/category_item.dart';
 import '../../features/entry/domain/models/day_entry.dart';
 import '../../features/entry/domain/models/mood_score.dart';
 import '../../features/reminders/domain/models/reminder.dart';
+import '../../l10n/app_localizations.dart';
 import '../crypto/e2ee_service.dart';
 import '../database/local_database.dart';
+import '../localization/locale_controller.dart';
 import '../notifications/reminder_service.dart';
 import '../security/media_path_guard.dart';
 import '../security/secure_storage_service.dart';
@@ -150,7 +153,8 @@ class SyncService {
       return await connectivityCheckerForTesting!();
     }
     try {
-      final online = await _securityChannel.invokeMethod<bool>('isNetworkAvailable');
+      final online =
+          await _securityChannel.invokeMethod<bool>('isNetworkAvailable');
       return online ?? true;
     } on MissingPluginException {
       return true;
@@ -160,12 +164,14 @@ class SyncService {
   }
 
   /// Deletes an orphaned remote photo on the server (`DELETE /api/v1/media/photos/{photo_id}`).
-  Future<bool> deleteRemotePhoto(String remoteRef, {http.Client? client}) async {
+  Future<bool> deleteRemotePhoto(String remoteRef,
+      {http.Client? client}) async {
     final token = await getToken();
     if (token == null || token.isEmpty) return false;
     final baseUrl = _normalizeUrl(await getBaseUrl());
     if (baseUrl.isEmpty || !(await isBaseUrlAllowed(baseUrl))) return false;
-    if (!MediaPathGuard.isAllowedRemoteImageUrl(remoteRef, baseUrl)) return false;
+    if (!MediaPathGuard.isAllowedRemoteImageUrl(remoteRef, baseUrl))
+      return false;
 
     final photoId = MediaPathGuard.extractValidatedPhotoId(remoteRef);
     if (photoId == null) return false;
@@ -180,19 +186,23 @@ class SyncService {
         uri,
         headers: {'Authorization': 'Bearer $token'},
       ).timeout(const Duration(seconds: 10));
-      return res.statusCode == 204 || res.statusCode == 200 || res.statusCode == 404;
+      return res.statusCode == 204 ||
+          res.statusCode == 200 ||
+          res.statusCode == 404;
     } catch (_) {
       return false;
     }
   }
 
   /// Deletes an orphaned remote audio memo on the server (`DELETE /api/v1/media/audio/{audio_id}`).
-  Future<bool> deleteRemoteAudio(String remoteRef, {http.Client? client}) async {
+  Future<bool> deleteRemoteAudio(String remoteRef,
+      {http.Client? client}) async {
     final token = await getToken();
     if (token == null || token.isEmpty) return false;
     final baseUrl = _normalizeUrl(await getBaseUrl());
     if (baseUrl.isEmpty || !(await isBaseUrlAllowed(baseUrl))) return false;
-    if (!MediaPathGuard.isAllowedRemoteAudioUrl(remoteRef, baseUrl)) return false;
+    if (!MediaPathGuard.isAllowedRemoteAudioUrl(remoteRef, baseUrl))
+      return false;
 
     final audioId = MediaPathGuard.extractValidatedPhotoId(remoteRef);
     if (audioId == null) return false;
@@ -207,7 +217,9 @@ class SyncService {
         uri,
         headers: {'Authorization': 'Bearer $token'},
       ).timeout(const Duration(seconds: 10));
-      return res.statusCode == 204 || res.statusCode == 200 || res.statusCode == 404;
+      return res.statusCode == 204 ||
+          res.statusCode == 200 ||
+          res.statusCode == 404;
     } catch (_) {
       return false;
     }
@@ -260,12 +272,14 @@ class SyncService {
       if (vaultStatus != VaultStatus.off) {
         if (!E2eeService.instance.isUnlocked) return null;
         final clearBytes = await audioFile.readAsBytes();
-        final encBytes = await E2eeService.instance.encryptBinaryBytes(clearBytes);
+        final encBytes =
+            await E2eeService.instance.encryptBinaryBytes(clearBytes);
         request.files.add(
           http.MultipartFile.fromBytes('file', encBytes, filename: 'memo.bin'),
         );
       } else {
-        request.files.add(await http.MultipartFile.fromPath('file', audioFile.path));
+        request.files
+            .add(await http.MultipartFile.fromPath('file', audioFile.path));
       }
 
       final streamedResponse = client != null
@@ -295,13 +309,15 @@ class SyncService {
     if (token == null || token.isEmpty) return null;
     final baseUrl = _normalizeUrl(await getBaseUrl());
     if (baseUrl.isEmpty || !(await isBaseUrlAllowed(baseUrl))) return null;
-    if (!MediaPathGuard.isAllowedRemoteAudioUrl(remoteRef, baseUrl)) return null;
+    if (!MediaPathGuard.isAllowedRemoteAudioUrl(remoteRef, baseUrl))
+      return null;
 
     final cleanRef = MediaPathGuard.stripAccessTokenQuery(remoteRef);
     final rootUrl = baseUrl.endsWith('/api/v1')
         ? baseUrl.substring(0, baseUrl.length - 7)
         : baseUrl;
-    final uri = cleanRef.startsWith('http://') || cleanRef.startsWith('https://')
+    final uri = cleanRef.startsWith('http://') ||
+            cleanRef.startsWith('https://')
         ? Uri.parse(cleanRef)
         : Uri.parse('$rootUrl${cleanRef.startsWith('/') ? '' : '/'}$cleanRef');
 
@@ -318,7 +334,8 @@ class SyncService {
     }
   }
 
-  static List<Map<String, dynamic>> _audioNotesToWire(List<AudioAttachment> notes) {
+  static List<Map<String, dynamic>> _audioNotesToWire(
+      List<AudioAttachment> notes) {
     return notes.map((a) {
       final m = a.toMap();
       m.remove('local_path');
@@ -366,14 +383,19 @@ class SyncService {
     if (trimmed.isEmpty) return false;
     final uri = Uri.tryParse(trimmed);
     if (uri == null) return false;
-    return (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty;
+    return (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
   }
 
   /// Compares two semantic version strings (`major.minor.patch`, ignoring `-pre`/`+build`).
   /// Returns `< 0` if `a < b`, `0` if equal, `> 0` if `a > b`.
   static int compareSemver(String a, String b) {
     List<int> parse(String v) {
-      final clean = v.trim().replaceFirst(RegExp(r'^[vV]'), '').split(RegExp(r'[-+]')).first;
+      final clean = v
+          .trim()
+          .replaceFirst(RegExp(r'^[vV]'), '')
+          .split(RegExp(r'[-+]'))
+          .first;
       final parts = clean.split('.');
       return List<int>.generate(
         3,
@@ -536,12 +558,14 @@ class SyncService {
       if (vaultStatus != VaultStatus.off) {
         if (!E2eeService.instance.isUnlocked) return null;
         final clearBytes = await photoFile.readAsBytes();
-        final encBytes = await E2eeService.instance.encryptPhotoBytes(clearBytes);
+        final encBytes =
+            await E2eeService.instance.encryptPhotoBytes(clearBytes);
         request.files.add(
           http.MultipartFile.fromBytes('file', encBytes, filename: 'photo.bin'),
         );
       } else {
-        request.files.add(await http.MultipartFile.fromPath('file', photoFile.path));
+        request.files
+            .add(await http.MultipartFile.fromPath('file', photoFile.path));
       }
 
       final streamedResponse = client != null
@@ -558,6 +582,20 @@ class SyncService {
       }
     } catch (_) {}
     return null;
+  }
+
+  static AppLocalizations _l10n() {
+    final code = LocaleController.instance.locale?.languageCode;
+    if (code != null) {
+      return lookupAppLocalizations(Locale(code == 'fr' ? 'fr' : 'en'));
+    }
+    try {
+      final sys =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      return lookupAppLocalizations(Locale(sys == 'fr' ? 'fr' : 'en'));
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
   }
 
   Future<SyncResult> syncNow({
@@ -579,16 +617,16 @@ class SyncService {
     }
 
     if (!(await isNetworkAvailable())) {
-      statusNotifier.value = const SyncStatusSnapshot(
+      statusNotifier.value = SyncStatusSnapshot(
         state: SyncBannerState.offline,
-        detail: 'Offline',
+        detail: _l10n().statCoreSyncOffline,
       );
       return const SyncResult(success: false);
     }
 
-    statusNotifier.value = const SyncStatusSnapshot(
+    statusNotifier.value = SyncStatusSnapshot(
       state: SyncBannerState.syncing,
-      detail: 'Syncing...',
+      detail: _l10n().statCoreSyncSyncing,
     );
 
     if (forceFullSync) {
@@ -620,7 +658,8 @@ class SyncService {
       // and skip self-healing pushes) so zero plaintext ever leaves the device.
       if (!isVaultLocked) {
         // 0. Auto-upload any entries with confined local image paths to server media storage
-        final entriesWithLocalImages = await _localDB.getEntriesWithLocalImages();
+        final entriesWithLocalImages =
+            await _localDB.getEntriesWithLocalImages();
         if (entriesWithLocalImages.isNotEmpty) {
           try {
             final imgDir = await MediaPathGuard.ensureEntryImagesDir(
@@ -634,7 +673,8 @@ class SyncService {
               for (final img in entry.images) {
                 if (!MediaPathGuard.isRemoteImageRef(img)) {
                   // C9: Refuse to upload out-of-bounds local paths
-                  if (!MediaPathGuard.isPathWithinEntryImages(img, imgDir.path)) {
+                  if (!MediaPathGuard.isPathWithinEntryImages(
+                      img, imgDir.path)) {
                     entryChanged = true;
                     continue;
                   }
@@ -647,10 +687,13 @@ class SyncService {
                       client: client,
                     );
                     if (downloadUrl != null && downloadUrl.isNotEmpty) {
-                      final photoId = MediaPathGuard.extractValidatedPhotoId(downloadUrl);
+                      final photoId =
+                          MediaPathGuard.extractValidatedPhotoId(downloadUrl);
                       if (photoId != null) {
-                        final cachedTarget = p.join(imgDir.path, '$photoId.jpg');
-                        if (MediaPathGuard.isPathWithinEntryImages(cachedTarget, imgDir.path) &&
+                        final cachedTarget =
+                            p.join(imgDir.path, '$photoId.jpg');
+                        if (MediaPathGuard.isPathWithinEntryImages(
+                                cachedTarget, imgDir.path) &&
                             file.path != cachedTarget &&
                             !File(cachedTarget).existsSync()) {
                           try {
@@ -667,7 +710,8 @@ class SyncService {
                   } else {
                     updatedImages.add(img);
                   }
-                } else if (MediaPathGuard.isAllowedRemoteImageUrl(img, baseUrl)) {
+                } else if (MediaPathGuard.isAllowedRemoteImageUrl(
+                    img, baseUrl)) {
                   updatedImages.add(MediaPathGuard.stripAccessTokenQuery(img));
                 } else {
                   entryChanged = true;
@@ -754,7 +798,8 @@ class SyncService {
             ? await _localDB.getAllEntriesIncludingDeleted()
             : await _localDB.getUnsyncedEntries();
         final isTaxonomyDirty = prefs.getBool('taxonomy_is_dirty') ?? false;
-        final shouldPushTaxonomy = lastSync == 0 || forceFullSync || isTaxonomyDirty;
+        final shouldPushTaxonomy =
+            lastSync == 0 || forceFullSync || isTaxonomyDirty;
 
         final categories = shouldPushTaxonomy
             ? await _localDB.getAllCategoriesIncludingDeleted()
@@ -777,11 +822,14 @@ class SyncService {
 
         // H9: biometric_lock_enabled is strictly device-local and intentionally omitted from cloud sync.
         Map<String, dynamic>? settingsPayload;
-        if ((!settingsIsSynced && settingsUpdatedAt > 0) || forceFullSync || lastSync == 0) {
+        if ((!settingsIsSynced && settingsUpdatedAt > 0) ||
+            forceFullSync ||
+            lastSync == 0) {
           settingsPayload = {
             'theme_mode': normalizedThemeMode,
             'is_amoled': isAmoled,
-            'active_palette_id': prefs.getString('active_palette_id') ?? 'classic',
+            'active_palette_id':
+                prefs.getString('active_palette_id') ?? 'classic',
             'extra_prefs': <String, dynamic>{},
             'updated_at': settingsUpdatedAt > 0 ? settingsUpdatedAt : 1,
           };
@@ -842,7 +890,9 @@ class SyncService {
                   : c.name,
               'type': c.type.id == 'tag' ? 'tags' : c.type.id,
               'unit': c.unit,
-              'goal_value': (c.goalValue != null && c.goalValue! > 0) ? c.goalValue : null,
+              'goal_value': (c.goalValue != null && c.goalValue! > 0)
+                  ? c.goalValue
+                  : null,
               'goal_period': (c.goalValue != null &&
                       c.goalValue! > 0 &&
                       (c.goalPeriod == 'daily' || c.goalPeriod == 'weekly'))
@@ -888,7 +938,8 @@ class SyncService {
                     'name': p.name,
                     'colors': p.colorValues,
                     'is_custom': p.isCustom,
-                    'updated_at': p.updatedAt > 0 ? p.updatedAt : taxonomyTimestamp,
+                    'updated_at':
+                        p.updatedAt > 0 ? p.updatedAt : taxonomyTimestamp,
                     'is_deleted': p.isDeleted,
                   })
               .toList(),
@@ -908,7 +959,8 @@ class SyncService {
             .timeout(const Duration(seconds: 15));
 
         if (pushResponse.statusCode != 200) {
-          _recordSyncFailure(now: nowOverride, detail: 'HTTP ${pushResponse.statusCode}');
+          _recordSyncFailure(
+              now: nowOverride, detail: 'HTTP ${pushResponse.statusCode}');
           return const SyncResult(success: false);
         }
 
@@ -930,17 +982,16 @@ class SyncService {
       }
 
       // 2. PULL remote updates since last sync cursor
-      final pullResponse = await httpClient
-          .get(
-            Uri.parse('$baseUrl/api/v1/sync/pull?since=$lastSync'),
-            headers: {
-              'Authorization': 'Bearer $token',
-            },
-          )
-          .timeout(const Duration(seconds: 15));
+      final pullResponse = await httpClient.get(
+        Uri.parse('$baseUrl/api/v1/sync/pull?since=$lastSync'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 15));
 
       if (pullResponse.statusCode != 200) {
-        _recordSyncFailure(now: nowOverride, detail: 'HTTP ${pullResponse.statusCode}');
+        _recordSyncFailure(
+            now: nowOverride, detail: 'HTTP ${pullResponse.statusCode}');
         return SyncResult(success: false, entriesPushed: pushedEntriesCount);
       }
 
@@ -952,7 +1003,8 @@ class SyncService {
         final List<DayEntry> remoteEntries = [];
         for (final item in rawEntries) {
           final map = item as Map<String, dynamic>;
-          final isEncrypted = map['is_encrypted'] == true || map['is_encrypted'] == 1;
+          final isEncrypted =
+              map['is_encrypted'] == true || map['is_encrypted'] == 1;
           final payload = map['payload'] as String?;
           if (isEncrypted && payload != null) {
             if (!isVaultUnlocked) {
@@ -970,16 +1022,19 @@ class SyncService {
                 entryImagesDirOverride: entryImagesDirOverride,
                 configuredBaseUrl: baseUrl,
               );
-              final rawScoreTimestamps = (dec['score_timestamps'] as List<dynamic>?)
-                      ?.map((t) => (t as num).toInt())
-                      .toList() ??
-                  const <int>[];
+              final rawScoreTimestamps =
+                  (dec['score_timestamps'] as List<dynamic>?)
+                          ?.map((t) => (t as num).toInt())
+                          .toList() ??
+                      const <int>[];
               final rawAudioNotes = (dec['audio_notes'] as List<dynamic>?)
                       ?.whereType<Map>()
-                      .map((m) => AudioAttachment.fromMap(Map<String, dynamic>.from(m)))
+                      .map((m) =>
+                          AudioAttachment.fromMap(Map<String, dynamic>.from(m)))
                       .toList() ??
                   const <AudioAttachment>[];
-              final safeAudioNotes = _sanitizePulledAudioNotes(rawAudioNotes, baseUrl);
+              final safeAudioNotes =
+                  _sanitizePulledAudioNotes(rawAudioNotes, baseUrl);
               final rawHealthMetrics = <String, double>{};
               if (dec['health_metrics'] is Map) {
                 (dec['health_metrics'] as Map).forEach((k, v) {
@@ -1008,8 +1063,8 @@ class SyncService {
                     [],
                 images: safeImages,
                 audioNotes: safeAudioNotes,
-                habits: (dec['habits'] as Map<String, dynamic>?)?.map(
-                        (k, v) => MapEntry(k, (v as num).toDouble())) ??
+                habits: (dec['habits'] as Map<String, dynamic>?)
+                        ?.map((k, v) => MapEntry(k, (v as num).toDouble())) ??
                     {},
                 healthMetrics: rawHealthMetrics,
                 createdAt: (map['created_at'] as num).toInt(),
@@ -1027,7 +1082,8 @@ class SyncService {
               entryImagesDirOverride: entryImagesDirOverride,
               configuredBaseUrl: baseUrl,
             );
-            final safeAudioNotes = _sanitizePulledAudioNotes(parsed.audioNotes, baseUrl);
+            final safeAudioNotes =
+                _sanitizePulledAudioNotes(parsed.audioNotes, baseUrl);
             remoteEntries.add(parsed.copyWith(
               images: safeImages,
               audioNotes: safeAudioNotes,
@@ -1041,11 +1097,13 @@ class SyncService {
       }
 
       // Self-healing check: ONLY execute when vault is NOT locked (C5).
-      final totalServerEntries = (pullData['total_server_entries'] as num?)?.toInt();
+      final totalServerEntries =
+          (pullData['total_server_entries'] as num?)?.toInt();
       if (!isVaultLocked && !forceFullSync && totalServerEntries != null) {
         final allLocalActive = await _localDB.getAllEntries();
         if (allLocalActive.length > totalServerEntries) {
-          final allIncludingDeleted = await _localDB.getAllEntriesIncludingDeleted();
+          final allIncludingDeleted =
+              await _localDB.getAllEntriesIncludingDeleted();
           final healEntries = (isVaultActive && isVaultUnlocked)
               ? await Future.wait(allIncludingDeleted.map((e) async {
                   final payload = await E2eeService.instance.encryptPayload({
@@ -1084,7 +1142,8 @@ class SyncService {
                 }))
               : allIncludingDeleted.map((e) {
                   final map = e.toJson();
-                  map['audio_notes'] = jsonEncode(_audioNotesToWire(e.audioNotes));
+                  map['audio_notes'] =
+                      jsonEncode(_audioNotesToWire(e.audioNotes));
                   return map;
                 }).toList();
 
@@ -1128,7 +1187,8 @@ class SyncService {
               continue; // Vault is locked: keep existing local plaintext category
             }
             try {
-              final decrypted = await E2eeService.instance.decryptString(rawName);
+              final decrypted =
+                  await E2eeService.instance.decryptString(rawName);
               if (decrypted.startsWith(E2eeService.payloadPrefix)) {
                 continue; // Still encrypted (wrong key or double-wrapped), preserve local
               }
@@ -1157,7 +1217,8 @@ class SyncService {
               continue; // Vault is locked: keep existing local plaintext tag
             }
             try {
-              final decrypted = await E2eeService.instance.decryptString(rawName);
+              final decrypted =
+                  await E2eeService.instance.decryptString(rawName);
               if (decrypted.startsWith(E2eeService.payloadPrefix)) {
                 continue; // Still encrypted (wrong key), preserve local
               }
@@ -1195,7 +1256,8 @@ class SyncService {
               continue; // Keep local reminder intact
             }
             try {
-              final decrypted = await E2eeService.instance.decryptString(rawMsg);
+              final decrypted =
+                  await E2eeService.instance.decryptString(rawMsg);
               if (decrypted.startsWith(E2eeService.payloadPrefix)) {
                 continue;
               }
@@ -1212,14 +1274,16 @@ class SyncService {
       // User Settings (LWW comparison) — H9: NEVER let cloud sync overwrite local biometric lock!
       final rawSettings = pullData['settings'] as Map<String, dynamic>?;
       if (rawSettings != null) {
-        final remoteUpdatedAt = (rawSettings['updated_at'] as num?)?.toInt() ?? 0;
+        final remoteUpdatedAt =
+            (rawSettings['updated_at'] as num?)?.toInt() ?? 0;
         final localUpdatedAt = prefs.getInt('settings_updated_at') ?? 0;
         if (remoteUpdatedAt >= localUpdatedAt) {
           final remoteAmoled = rawSettings['is_amoled'] == true;
           if (remoteAmoled) {
             await prefs.setString('app_theme_mode', 'amoled');
           } else if (rawSettings['theme_mode'] is String) {
-            await prefs.setString('app_theme_mode', rawSettings['theme_mode'] as String);
+            await prefs.setString(
+                'app_theme_mode', rawSettings['theme_mode'] as String);
           }
           if (rawSettings['active_palette_id'] is String) {
             await prefs.setString(
@@ -1247,15 +1311,15 @@ class SyncService {
           localPhotosUploaded;
 
       if (isVaultLocked) {
-        statusNotifier.value = const SyncStatusSnapshot(
+        statusNotifier.value = SyncStatusSnapshot(
           state: SyncBannerState.offline,
-          detail: 'Vault locked',
+          detail: _l10n().statCoreSyncVaultLocked,
         );
       } else {
         resetBackoff();
-        statusNotifier.value = const SyncStatusSnapshot(
+        statusNotifier.value = SyncStatusSnapshot(
           state: SyncBannerState.synced,
-          detail: 'Synced',
+          detail: _l10n().statCoreSyncSynced,
         );
       }
 
@@ -1279,7 +1343,8 @@ class SyncService {
       throw Exception('Server URL and Auth Token must be configured first');
     }
     if (!(await isBaseUrlAllowed(baseUrl))) {
-      throw Exception('HTTPS is required unless insecure LAN HTTP is explicitly enabled');
+      throw Exception(
+          'HTTPS is required unless insecure LAN HTTP is explicitly enabled');
     }
     await E2eeService.instance.createVault(
       baseUrl: baseUrl,
@@ -1324,12 +1389,10 @@ class SyncService {
     final httpClient = client ?? _sharedClient;
 
     try {
-      final res = await httpClient
-          .get(
-            Uri.parse('$baseUrl/api/v1/sync/status?since=$lastSync'),
-            headers: {'Authorization': 'Bearer $token'},
-          )
-          .timeout(const Duration(seconds: 10));
+      final res = await httpClient.get(
+        Uri.parse('$baseUrl/api/v1/sync/status?since=$lastSync'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -1357,9 +1420,9 @@ class SyncService {
     }
 
     if (!(await isNetworkAvailable())) {
-      statusNotifier.value = const SyncStatusSnapshot(
+      statusNotifier.value = SyncStatusSnapshot(
         state: SyncBannerState.offline,
-        detail: 'Offline',
+        detail: _l10n().statCoreSyncOffline,
       );
       return const SyncResult(success: false);
     }
@@ -1375,29 +1438,31 @@ class SyncService {
     }
 
     resetBackoff();
-    statusNotifier.value = const SyncStatusSnapshot(
+    statusNotifier.value = SyncStatusSnapshot(
       state: SyncBannerState.synced,
-      detail: 'Synced',
+      detail: _l10n().statCoreSyncSynced,
     );
     return const SyncResult(success: true, entriesPushed: 0, entriesPulled: 0);
   }
 
-  Future<ServerCompatibilityResult> checkServerCompatibility({http.Client? client}) async {
+  Future<ServerCompatibilityResult> checkServerCompatibility(
+      {http.Client? client}) async {
+    final l10n = _l10n();
     final rawBaseUrl = await getBaseUrl();
     if (rawBaseUrl.trim().isEmpty) {
-      return const ServerCompatibilityResult(
+      return ServerCompatibilityResult(
         reachable: false,
         status: ServerCompatibilityStatus.offline,
-        details: 'No sync server configured',
+        details: l10n.statCoreSyncNoServer,
       );
     }
 
     final normalized = _normalizeUrl(rawBaseUrl);
     if (!(await isBaseUrlAllowed(normalized))) {
-      return const ServerCompatibilityResult(
+      return ServerCompatibilityResult(
         reachable: false,
         status: ServerCompatibilityStatus.offline,
-        details: 'HTTPS required (enable insecure HTTP opt-in for LAN servers)',
+        details: l10n.statCoreSyncHttpsRequired,
       );
     }
 
@@ -1409,43 +1474,49 @@ class SyncService {
     final httpClient = client ?? _sharedClient;
 
     try {
-      final res = await httpClient.get(healthUri).timeout(const Duration(seconds: 8));
+      final res =
+          await httpClient.get(healthUri).timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) {
         return ServerCompatibilityResult(
           reachable: false,
           status: ServerCompatibilityStatus.offline,
-          details: 'Server returned HTTP ${res.statusCode}',
+          details: l10n.statCoreSyncHttpStatus(res.statusCode),
         );
       }
 
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       final serverVersion = (data['version'] as String?) ?? clientVersion;
       final protocolVersion = (data['protocol_version'] as num?)?.toInt() ?? 1;
-      final minClientVersion = (data['min_client_version'] as String?) ?? '1.0.0';
+      final minClientVersion =
+          (data['min_client_version'] as String?) ?? '1.0.0';
 
       final cMajor = int.tryParse(clientVersion.split('.').first) ?? 0;
       final sMajor = int.tryParse(serverVersion.split('.').first) ?? 0;
 
       ServerCompatibilityStatus status = ServerCompatibilityStatus.compatible;
-      String details = 'Compatible with server';
+      String details = l10n.statCoreSyncCompatible;
 
       if (protocolVersion != supportedProtocolVersion) {
         status = ServerCompatibilityStatus.incompatible;
-        details =
-            'Protocol v$protocolVersion unsupported (Client expects v$supportedProtocolVersion)';
+        details = l10n.statCoreSyncProtocolUnsupported(
+          protocolVersion,
+          supportedProtocolVersion,
+        );
       } else if (compareSemver(clientVersion, minClientVersion) < 0) {
         status = ServerCompatibilityStatus.incompatible;
-        details =
-            'Update required: server requires v$minClientVersion+ (installed v$clientVersion)';
+        details = l10n.statCoreSyncUpdateRequired(
+          minClientVersion,
+          clientVersion,
+        );
       } else if (serverVersion == clientVersion) {
         status = ServerCompatibilityStatus.match;
-        details = 'Exact version match';
+        details = l10n.statCoreSyncExactMatch;
       } else if (cMajor != sMajor) {
         status = ServerCompatibilityStatus.incompatible;
-        details = 'Major version mismatch (Client v$clientVersion vs Server v$serverVersion)';
+        details = l10n.statCoreSyncMajorMismatch(clientVersion, serverVersion);
       } else {
         status = ServerCompatibilityStatus.compatible;
-        details = 'Minor/patch difference (Client v$clientVersion vs Server v$serverVersion)';
+        details = l10n.statCoreSyncMinorDiff(clientVersion, serverVersion);
       }
 
       return ServerCompatibilityResult(
@@ -1457,10 +1528,10 @@ class SyncService {
         details: details,
       );
     } catch (_) {
-      return const ServerCompatibilityResult(
+      return ServerCompatibilityResult(
         reachable: false,
         status: ServerCompatibilityStatus.offline,
-        details: 'Unable to reach server',
+        details: l10n.statCoreSyncUnreachable,
       );
     }
   }

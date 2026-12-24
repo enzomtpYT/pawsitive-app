@@ -1,7 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import '../../features/entry/domain/models/day_entry.dart';
 import '../../features/entry/domain/models/mood_score.dart';
+import '../../l10n/app_localizations.dart';
 import '../database/local_database.dart';
+import '../localization/locale_controller.dart';
 import '../notifications/reminder_service.dart';
 
 class HomeWidgetPayload {
@@ -100,7 +103,8 @@ class MethodChannelHomeWidgetAdapter implements HomeWidgetAdapter {
   Future<List<Map<String, dynamic>>> drainPendingWidgetMoods() async {
     _ensureHandler();
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>('drainPendingWidgetMoods');
+      final raw =
+          await _channel.invokeMethod<List<dynamic>>('drainPendingWidgetMoods');
       if (raw == null) return const [];
       return raw
           .whereType<Map>()
@@ -151,9 +155,10 @@ class HomeWidgetService {
 
     final todayEntry = byDate[todayKey];
     final todayScore = todayEntry?.score;
+    final l10n = _resolveL10n();
     final todayLabel = todayScore != null
-        ? '${MoodScore.fromValue(todayScore).label} ($todayScore/5)'
-        : 'Tap to log';
+        ? '${_moodLabel(l10n, MoodScore.fromValue(todayScore))} ($todayScore/5)'
+        : l10n.statCoreWidgetTapToLog;
 
     // Consecutive streak ending today (or yesterday if today not logged yet)
     int streak = 0;
@@ -274,4 +279,27 @@ class HomeWidgetService {
       onWidgetMoodLogged: onWidgetMoodLogged,
     );
   }
+
+  static AppLocalizations _resolveL10n() {
+    final code = LocaleController.instance.locale?.languageCode;
+    if (code != null) {
+      return lookupAppLocalizations(Locale(code == 'fr' ? 'fr' : 'en'));
+    }
+    try {
+      final sys =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      return lookupAppLocalizations(Locale(sys == 'fr' ? 'fr' : 'en'));
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
+
+  static String _moodLabel(AppLocalizations l10n, MoodScore mood) =>
+      switch (mood) {
+        MoodScore.veryBad => l10n.statMoodVeryBad,
+        MoodScore.bad => l10n.statMoodBad,
+        MoodScore.neutral => l10n.statMoodNeutral,
+        MoodScore.good => l10n.statMoodGood,
+        MoodScore.veryGood => l10n.statMoodVeryGood,
+      };
 }

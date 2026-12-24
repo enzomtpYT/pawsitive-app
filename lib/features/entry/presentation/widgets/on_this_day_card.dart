@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../stats/domain/stats_analytics.dart';
 import '../../domain/models/day_entry.dart';
 import '../../domain/models/mood_score.dart';
@@ -36,6 +37,7 @@ class OnThisDayCard extends StatelessWidget {
 
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     return Card(
       margin: margin,
@@ -72,15 +74,13 @@ class OnThisDayCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'On This Day',
+                        l10n.entryOnThisDayTitle,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       Text(
-                        matches.length == 1
-                            ? '1 memory from a previous year'
-                            : '${matches.length} memories from previous years',
+                        l10n.entryMemoriesCount(matches.length),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -110,10 +110,12 @@ class OnThisDayCard extends StatelessWidget {
     DayEntry entry,
     DateTime ref,
   ) {
+    final l10n = context.l10n;
     final scheme = theme.colorScheme;
     final parsed = StatsAnalytics.parseIsoDate(entry.date);
-    final yearsAgo = parsed != null ? (ref.year - parsed.year).clamp(1, 200) : 1;
-    final yearsLabel = yearsAgo == 1 ? '1 year ago' : '$yearsAgo years ago';
+    final yearsAgo =
+        parsed != null ? (ref.year - parsed.year).clamp(1, 200) : 1;
+    final yearsLabel = l10n.entryYearsAgo(yearsAgo);
     final mood = MoodScore.fromValue(entry.score);
     final moodColor = palette.getColorForScore(entry.score);
     final notesText = entry.notes?.trim() ?? '';
@@ -170,7 +172,7 @@ class OnThisDayCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '${mood.label} · ${entry.date}',
+                      '${mood.localizedLabel(l10n)} · ${entry.date}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelMedium?.copyWith(

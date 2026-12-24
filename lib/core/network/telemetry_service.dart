@@ -3,10 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:http/http.dart' as http;
 import '../../features/stats/domain/hrv_calculator.dart';
+import '../../l10n/app_localizations.dart';
 import '../health/health_connect_service.dart';
+import '../localization/locale_controller.dart';
 import '../security/biometric_service.dart';
 import 'sync_service.dart';
 
@@ -103,7 +106,7 @@ class TelemetryState {
     this.ingestionPaused = false,
     this.deviceName,
     this.deviceId,
-    this.statusMessage = 'Idle — Ready to stream or monitor live heart rate',
+    this.statusMessage = '',
     this.recentSamples = const [],
   });
 
@@ -143,6 +146,20 @@ class TelemetryState {
 class TelemetryService {
   static final TelemetryService instance = TelemetryService();
 
+  static AppLocalizations _l10n() {
+    final code = LocaleController.instance.locale?.languageCode;
+    if (code != null) {
+      return lookupAppLocalizations(Locale(code == 'fr' ? 'fr' : 'en'));
+    }
+    try {
+      final sys =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      return lookupAppLocalizations(Locale(sys == 'fr' ? 'fr' : 'en'));
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
+
   static final Guid heartRateServiceUuid = Guid('180d');
   static final Guid heartRateMeasurementCharUuid = Guid('2a37');
   static final Guid batteryServiceUuid = Guid('180f');
@@ -167,7 +184,8 @@ class TelemetryService {
     }
   }
 
-  Future<void> _startBleForegroundService(String deviceName, {int bpm = 0}) async {
+  Future<void> _startBleForegroundService(String deviceName,
+      {int bpm = 0}) async {
     try {
       await _bleChannel.invokeMethod<void>('startForegroundService', {
         'deviceName': deviceName,
@@ -180,7 +198,8 @@ class TelemetryService {
     }
   }
 
-  Future<void> _updateBleForegroundNotification(String deviceName, int bpm) async {
+  Future<void> _updateBleForegroundNotification(
+      String deviceName, int bpm) async {
     try {
       await _bleChannel.invokeMethod<void>('updateForegroundNotification', {
         'deviceName': deviceName,
@@ -227,7 +246,8 @@ class TelemetryService {
   TelemetryService() {
     try {
       _isScanningSubscription = FlutterBluePlus.isScanning.listen((scanning) {
-        stateNotifier.value = stateNotifier.value.copyWith(isScanning: scanning);
+        stateNotifier.value =
+            stateNotifier.value.copyWith(isScanning: scanning);
       });
     } catch (_) {
       // Ignored in test environment where FlutterBluePlus is unmocked
@@ -366,7 +386,8 @@ class TelemetryService {
   /// Strips tokens, credentials, and URLs from exception messages before surfacing in UI state.
   static String sanitizeErrorMessage(Object error) {
     var msg = error.toString();
-    msg = msg.replaceAll(RegExp(r'paw_pat_[A-Za-z0-9._-]+'), '[redacted-token]');
+    msg =
+        msg.replaceAll(RegExp(r'paw_pat_[A-Za-z0-9._-]+'), '[redacted-token]');
     msg = msg.replaceAll(
       RegExp(r'(Bearer\s+)[A-Za-z0-9._~+/=-]+', caseSensitive: false),
       r'$1[redacted]',
@@ -399,7 +420,7 @@ class TelemetryService {
     if (rootUrl.isEmpty || token == null || token.trim().isEmpty) {
       stateNotifier.value = stateNotifier.value.copyWith(
         wsConnected: false,
-        statusMessage: 'Configure Server URL & Token in Settings → Cloud Sync first',
+        statusMessage: _l10n().statCoreTelConfigureSync,
       );
       return false;
     }
@@ -408,7 +429,7 @@ class TelemetryService {
         !(await _syncService.getAllowInsecureHttp())) {
       stateNotifier.value = stateNotifier.value.copyWith(
         wsConnected: false,
-        statusMessage: 'HTTPS/WSS is required unless insecure LAN HTTP is enabled in Cloud Sync',
+        statusMessage: _l10n().statCoreTelHttpsRequired,
       );
       return false;
     }
@@ -416,7 +437,7 @@ class TelemetryService {
     final wsUri = buildWebSocketUrl(rootUrl);
 
     stateNotifier.value = stateNotifier.value.copyWith(
-      statusMessage: 'Connecting to live server stream...',
+      statusMessage: _l10n().statCoreTelConnectingWs,
     );
 
     try {
@@ -429,7 +450,7 @@ class TelemetryService {
       _ws = socket;
       stateNotifier.value = stateNotifier.value.copyWith(
         wsConnected: true,
-        statusMessage: 'Connected to live telemetry stream',
+        statusMessage: _l10n().statCoreTelConnectedWs,
       );
 
       _wsSubscription = socket.listen(
@@ -437,7 +458,7 @@ class TelemetryService {
         onError: (_) {
           stateNotifier.value = stateNotifier.value.copyWith(
             wsConnected: false,
-            statusMessage: 'Live WebSocket error — check server connection',
+            statusMessage: _l10n().statCoreTelWsError,
           );
           _cleanupWs();
         },
@@ -445,7 +466,7 @@ class TelemetryService {
           if (stateNotifier.value.wsConnected) {
             stateNotifier.value = stateNotifier.value.copyWith(
               wsConnected: false,
-              statusMessage: 'Live telemetry stream disconnected',
+              statusMessage: _l10n().statCoreTelWsDisconnected,
             );
           }
           _cleanupWs();
@@ -455,7 +476,7 @@ class TelemetryService {
     } catch (e) {
       stateNotifier.value = stateNotifier.value.copyWith(
         wsConnected: false,
-        statusMessage: 'WebSocket connection failed: ${sanitizeErrorMessage(e)}',
+        statusMessage: _l10n().statCoreTelWsFailed(sanitizeErrorMessage(e)),
       );
       return false;
     }
@@ -489,7 +510,8 @@ class TelemetryService {
         final paused = decoded.containsKey('ingestionPause')
             ? true
             : (data?['paused'] == true || decoded['paused'] == true);
-        stateNotifier.value = stateNotifier.value.copyWith(ingestionPaused: paused);
+        stateNotifier.value =
+            stateNotifier.value.copyWith(ingestionPaused: paused);
         return;
       }
 
@@ -516,9 +538,8 @@ class TelemetryService {
       final hrObj = decoded['heartRate'] is Map<String, dynamic>
           ? decoded['heartRate'] as Map<String, dynamic>
           : null;
-      final rawHrv = hrObj?['hrv_rmssd'] ??
-          data?['hrv_rmssd'] ??
-          decoded['hrv_rmssd'];
+      final rawHrv =
+          hrObj?['hrv_rmssd'] ?? data?['hrv_rmssd'] ?? decoded['hrv_rmssd'];
       HrvMetrics? parsedHrv;
       if (rawHrv is num && rawHrv >= 1 && rawHrv <= 300) {
         final rmssd = rawHrv.toDouble();
@@ -526,7 +547,8 @@ class TelemetryService {
           rmssdMs: rmssd,
           sdnnMs: stateNotifier.value.latestHrv?.sdnnMs ?? 0,
           meanRrMs: stateNotifier.value.latestHrv?.meanRrMs ?? 0,
-          validIntervalCount: stateNotifier.value.latestHrv?.validIntervalCount ?? 0,
+          validIntervalCount:
+              stateNotifier.value.latestHrv?.validIntervalCount ?? 0,
           recoveryStatus: HrvCalculator.classifyRecovery(rmssd),
         );
       }
@@ -574,7 +596,7 @@ class TelemetryService {
     if (stateNotifier.value.wsConnected) {
       stateNotifier.value = stateNotifier.value.copyWith(
         wsConnected: false,
-        statusMessage: 'Disconnected from live stream',
+        statusMessage: _l10n().statCoreTelDisconnectedStream,
       );
     }
   }
@@ -620,7 +642,10 @@ class TelemetryService {
           dataMap['rr_intervals_ms'] = validRr;
         }
       }
-      if (hrvRmssd != null && hrvRmssd.isFinite && hrvRmssd >= 1 && hrvRmssd <= 300) {
+      if (hrvRmssd != null &&
+          hrvRmssd.isFinite &&
+          hrvRmssd >= 1 &&
+          hrvRmssd <= 300) {
         dataMap['hrv_rmssd'] = (hrvRmssd * 10).round() / 10.0;
       }
 
@@ -642,14 +667,14 @@ class TelemetryService {
         stateNotifier.value = stateNotifier.value.copyWith(
           latestBpm: heartRate,
           batteryPercent: batteryPercent ?? stateNotifier.value.batteryPercent,
-          statusMessage: 'Pushed $heartRate BPM to server',
+          statusMessage: _l10n().statCoreTelPushedBpm(heartRate),
         );
         return true;
       }
       if (res.statusCode == 423) {
         stateNotifier.value = stateNotifier.value.copyWith(
           ingestionPaused: true,
-          statusMessage: 'Server telemetry ingestion is paused (HTTP 423)',
+          statusMessage: _l10n().statCoreTelServerPaused423,
         );
       }
       return false;
@@ -695,8 +720,8 @@ class TelemetryService {
         stateNotifier.value = stateNotifier.value.copyWith(
           ingestionPaused: paused,
           statusMessage: paused
-              ? 'Telemetry ingestion paused'
-              : 'Telemetry ingestion resumed',
+              ? _l10n().statHrIngestionPausedSnack
+              : _l10n().statHrIngestionResumedSnack,
         );
         return true;
       }
@@ -723,12 +748,10 @@ class TelemetryService {
     final httpClient = client ?? _sharedClient;
 
     try {
-      final res = await httpClient
-          .get(
-            Uri.parse('$rootUrl/api/v1/statistics?time_range=$timeRange'),
-            headers: {'Authorization': 'Bearer ${token.trim()}'},
-          )
-          .timeout(const Duration(seconds: 8));
+      final res = await httpClient.get(
+        Uri.parse('$rootUrl/api/v1/statistics?time_range=$timeRange'),
+        headers: {'Authorization': 'Bearer ${token.trim()}'},
+      ).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         return jsonDecode(res.body) as Map<String, dynamic>;
       }
@@ -755,12 +778,10 @@ class TelemetryService {
     final httpClient = client ?? _sharedClient;
 
     try {
-      final res = await httpClient
-          .get(
-            Uri.parse('$rootUrl/api/v1/statistics/daily?days=$days'),
-            headers: {'Authorization': 'Bearer ${token.trim()}'},
-          )
-          .timeout(const Duration(seconds: 10));
+      final res = await httpClient.get(
+        Uri.parse('$rootUrl/api/v1/statistics/daily?days=$days'),
+        headers: {'Authorization': 'Bearer ${token.trim()}'},
+      ).timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body);
         if (decoded is Map<String, dynamic> && decoded['days'] is List) {
@@ -785,16 +806,17 @@ class TelemetryService {
     String? tokenOverride,
     http.Client? client,
   }) async {
+    final l10n = _l10n();
     final clean = code.trim();
     if (clean.length != 6 || int.tryParse(clean) == null) {
-      return (ok: false, message: 'Enter the 6-digit pairing code shown on your watch.');
+      return (ok: false, message: l10n.statCoreTelEnter6Digit);
     }
 
     final rawUrl = baseUrlOverride ?? await _syncService.getBaseUrl();
     final token = tokenOverride ?? await _syncService.getToken();
     final rootUrl = _resolveRootUrl(rawUrl);
     if (rootUrl.isEmpty || token == null || token.trim().isEmpty) {
-      return (ok: false, message: 'Configure Server URL & Token in Settings → Cloud Sync first.');
+      return (ok: false, message: l10n.statCoreTelConfigureSyncPeriod);
     }
 
     final httpClient = client ?? _sharedClient;
@@ -817,42 +839,46 @@ class TelemetryService {
       if (res.statusCode == 200 || res.statusCode == 201) {
         return (
           ok: true,
-          message: 'Watch paired! A scoped telemetry token was sent to your watch.',
+          message: l10n.statCoreTelWatchPaired,
         );
       }
       return (
         ok: false,
-        message: 'Pairing failed (HTTP ${res.statusCode}). Check the code or token.',
+        message: l10n.statCoreTelPairingFailedHttp(res.statusCode),
       );
     } catch (e) {
-      return (ok: false, message: 'Unable to approve watch code: ${sanitizeErrorMessage(e)}');
+      return (
+        ok: false,
+        message: l10n.statCoreTelApproveFailed(sanitizeErrorMessage(e))
+      );
     }
   }
 
   /// Scans for Bluetooth LE devices.
   Stream<List<ScanResult>> get scanResults => FlutterBluePlus.scanResults;
 
-  Future<void> startScan({Duration timeout = const Duration(seconds: 15)}) async {
+  Future<void> startScan(
+      {Duration timeout = const Duration(seconds: 15)}) async {
     try {
       final permitted = await requestBlePermissions();
       if (!permitted) {
         stateNotifier.value = stateNotifier.value.copyWith(
           isScanning: false,
-          statusMessage: 'Bluetooth permission denied. Grant Nearby Devices permission in Settings.',
+          statusMessage: _l10n().statCoreTelBlePermDenied,
         );
         return;
       }
 
       if (await FlutterBluePlus.isSupported == false) {
         stateNotifier.value = stateNotifier.value.copyWith(
-          statusMessage: 'Bluetooth LE is not supported on this device',
+          statusMessage: _l10n().statCoreTelBleUnsupported,
         );
         return;
       }
 
       stateNotifier.value = stateNotifier.value.copyWith(
         isScanning: true,
-        statusMessage: 'Scanning for Heart Rate monitors...',
+        statusMessage: _l10n().statCoreTelBleScanning,
       );
 
       await FlutterBluePlus.startScan(
@@ -862,7 +888,8 @@ class TelemetryService {
     } catch (e) {
       stateNotifier.value = stateNotifier.value.copyWith(
         isScanning: false,
-        statusMessage: 'Failed to start BLE scan: ${sanitizeErrorMessage(e)}',
+        statusMessage:
+            _l10n().statCoreTelBleScanFailed(sanitizeErrorMessage(e)),
       );
     }
   }
@@ -881,12 +908,14 @@ class TelemetryService {
 
     final name = device.platformName.isNotEmpty
         ? device.platformName
-        : (device.advName.isNotEmpty ? device.advName : 'Heart Rate Monitor');
+        : (device.advName.isNotEmpty
+            ? device.advName
+            : _l10n().statCoreTelBleDefaultName);
 
     stateNotifier.value = stateNotifier.value.copyWith(
       deviceName: name,
       deviceId: device.remoteId.str,
-      statusMessage: 'Connecting to $name...',
+      statusMessage: _l10n().statCoreTelBleConnecting(name),
     );
 
     try {
@@ -897,11 +926,12 @@ class TelemetryService {
       );
       _connectedDevice = device;
 
-      _connectionSubscription = device.connectionState.listen((connectionState) {
+      _connectionSubscription =
+          device.connectionState.listen((connectionState) {
         if (connectionState == BluetoothConnectionState.disconnected) {
           stateNotifier.value = stateNotifier.value.copyWith(
             bleStreaming: false,
-            statusMessage: 'Disconnected from $name',
+            statusMessage: _l10n().statCoreTelBleDisconnectedFrom(name),
           );
           _cleanupSubscriptions();
         }
@@ -930,7 +960,7 @@ class TelemetryService {
       if (hrChar == null) {
         stateNotifier.value = stateNotifier.value.copyWith(
           bleStreaming: false,
-          statusMessage: '$name does not expose Heart Rate Service (0x180D)',
+          statusMessage: _l10n().statCoreTelBleNoHrService(name),
         );
         return false;
       }
@@ -941,7 +971,8 @@ class TelemetryService {
             final val = await batChar.read();
             final bat = parseBleBatteryPacket(val);
             if (bat != null) {
-              stateNotifier.value = stateNotifier.value.copyWith(batteryPercent: bat);
+              stateNotifier.value =
+                  stateNotifier.value.copyWith(batteryPercent: bat);
             }
           }
           if (batChar.properties.notify) {
@@ -949,7 +980,8 @@ class TelemetryService {
             _batterySubscription = batChar.onValueReceived.listen((bytes) {
               final bat = parseBleBatteryPacket(bytes);
               if (bat != null) {
-                stateNotifier.value = stateNotifier.value.copyWith(batteryPercent: bat);
+                stateNotifier.value =
+                    stateNotifier.value.copyWith(batteryPercent: bat);
               }
             });
           }
@@ -963,7 +995,9 @@ class TelemetryService {
       await hrChar.setNotifyValue(true);
       _hrSubscription = hrChar.onValueReceived.listen((bytes) {
         final reading = parseBleHeartRatePacket(bytes);
-        if (reading != null && reading.heartRate >= 25 && reading.heartRate <= 255) {
+        if (reading != null &&
+            reading.heartRate >= 25 &&
+            reading.heartRate <= 255) {
           final now = DateTime.now();
           HrvMetrics? hrvMetrics = stateNotifier.value.latestHrv;
           if (reading.rrIntervalsMs.isNotEmpty) {
@@ -973,7 +1007,8 @@ class TelemetryService {
             latestBpm: reading.heartRate,
             latestHrv: hrvMetrics,
             bleStreaming: true,
-            statusMessage: 'Streaming ${reading.heartRate} BPM from $name',
+            statusMessage:
+                _l10n().statCoreTelBleStreaming(reading.heartRate, name),
             recentSamples: _appendSample(reading.heartRate, now),
           );
           // Periodically persist daily HRV RMSSD into today's health_metrics (at most every 30s)
@@ -985,16 +1020,19 @@ class TelemetryService {
             final todayIso =
                 '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
             unawaited(
-              HealthConnectService.instance.recordDailyHrv(todayIso, hrvMetrics.rmssdMs),
+              HealthConnectService.instance
+                  .recordDailyHrv(todayIso, hrvMetrics.rmssdMs),
             );
           }
           // Throttle BLE HTTP uploads & foreground notification updates to >= 2s cadence
           final lastPush = _lastBleIngestAt;
-          if (lastPush == null || now.difference(lastPush).inMilliseconds >= 2000) {
+          if (lastPush == null ||
+              now.difference(lastPush).inMilliseconds >= 2000) {
             _lastBleIngestAt = now;
             final rrBatch = List<double>.from(_pendingRrForIngest);
             _pendingRrForIngest.clear();
-            unawaited(_updateBleForegroundNotification(name, reading.heartRate));
+            unawaited(
+                _updateBleForegroundNotification(name, reading.heartRate));
             unawaited(ingestTelemetrySample(
               heartRate: reading.heartRate,
               batteryPercent: stateNotifier.value.batteryPercent,
@@ -1013,14 +1051,15 @@ class TelemetryService {
         bleStreaming: true,
         deviceName: name,
         deviceId: device.remoteId.str,
-        statusMessage: 'Connected to $name — Streaming 0x180D GATT',
+        statusMessage: _l10n().statCoreTelBleConnected(name),
       );
       return true;
     } catch (e) {
       await disconnectBleDevice();
       stateNotifier.value = stateNotifier.value.copyWith(
         bleStreaming: false,
-        statusMessage: 'Connection failed: ${sanitizeErrorMessage(e)}',
+        statusMessage:
+            _l10n().statCoreTelBleConnFailed(sanitizeErrorMessage(e)),
       );
       return false;
     }
@@ -1061,7 +1100,7 @@ class TelemetryService {
     }
     stateNotifier.value = stateNotifier.value.copyWith(
       bleStreaming: false,
-      statusMessage: 'BLE Heart Rate monitor disconnected',
+      statusMessage: _l10n().statCoreTelBleMonitorDisconnected,
     );
   }
 }

@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/localization/locale_controller.dart';
+import '../../../../core/localization/l10n_context.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../../core/crypto/e2ee_service.dart';
 import '../../../../core/health/health_connect_service.dart';
 import '../../../../core/network/sync_service.dart';
@@ -40,7 +43,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   final SyncService _syncService = SyncService.instance;
   final BiometricService _biometricService = BiometricService.instance;
   final ReminderService _reminderService = ReminderService.instance;
-  final HealthConnectService _healthConnectService = HealthConnectService.instance;
+  final HealthConnectService _healthConnectService =
+      HealthConnectService.instance;
 
   @override
   bool get wantKeepAlive => true;
@@ -50,7 +54,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _healthConnectEnabled = false;
   bool _isImportingHealth = false;
   int? _healthLastImportMs;
-  HealthConnectAvailability _healthAvailability = HealthConnectAvailability.unavailable;
+  HealthConnectAvailability _healthAvailability =
+      HealthConnectAvailability.unavailable;
   int _activeRemindersCount = 0;
   String _serverUrl = '';
   int _lastSyncTs = 0;
@@ -68,7 +73,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     final token = await _syncService.getToken();
     final lastTs = await _syncService.getLastSync();
     final lockEnabled = await _biometricService.isLockEnabled();
-    final blockScreenshots = await _biometricService.isScreenshotBlockingEnabled();
+    final blockScreenshots =
+        await _biometricService.isScreenshotBlockingEnabled();
     final hcEnabled = await _healthConnectService.isEnabled();
     final hcAvail = await _healthConnectService.checkAvailability();
     final hcLastMs = await _healthConnectService.getLastImportMs();
@@ -76,7 +82,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     final activeCount = reminders.where((r) => r.isEnabled).length;
     await E2eeService.instance.boot();
     if (url.isNotEmpty && token != null && token.isNotEmpty) {
-      await E2eeService.instance.checkServerRegistry(baseUrl: url, token: token);
+      await E2eeService.instance
+          .checkServerRegistry(baseUrl: url, token: token);
     }
     _checkServerCompat();
     if (mounted) {
@@ -106,26 +113,25 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _toggleBiometricLock(bool enable) async {
+    final l10n = context.l10n;
     if (enable) {
       final available = await _biometricService.isBiometricAvailable();
       if (!available) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Biometrics or device credentials not available on this device'),
-            ),
+            SnackBar(content: Text(l10n.setBBiometricsUnavailable)),
           );
         }
         return;
       }
 
       final authenticated = await _biometricService.authenticate(
-        reason: 'Authenticate to enable biometric app lock',
+        reason: l10n.setBAuthReasonEnable,
       );
       if (!authenticated) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Authentication failed. Lock not enabled.')),
+            SnackBar(content: Text(l10n.setBAuthFailedNotEnabled)),
           );
         }
         return;
@@ -133,12 +139,12 @@ class _SettingsScreenState extends State<SettingsScreen>
     } else {
       // H9: Require biometric re-authentication before disabling app lock
       final authenticated = await _biometricService.authenticate(
-        reason: 'Authenticate to disable biometric app lock',
+        reason: l10n.setBAuthReasonDisable,
       );
       if (!authenticated) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Authentication failed. Lock remains enabled.')),
+            SnackBar(content: Text(l10n.setBAuthFailedRemainsEnabled)),
           );
         }
         return;
@@ -146,7 +152,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
 
     await _biometricService.setLockEnabled(enable);
-    final effectiveBlock = await _biometricService.isScreenshotBlockingEnabled();
+    final effectiveBlock =
+        await _biometricService.isScreenshotBlockingEnabled();
     if (mounted) {
       setState(() {
         _biometricLockEnabled = enable;
@@ -154,7 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(enable ? 'Biometric app lock enabled' : 'Biometric app lock disabled'),
+          content: Text(enable ? l10n.setBLockEnabled : l10n.setBLockDisabled),
         ),
       );
     }
@@ -164,6 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   String get _healthPlatformName => _isIos ? 'Apple Health' : 'Health Connect';
 
   Future<void> _toggleBlockScreenshots(bool enable) async {
+    final l10n = context.l10n;
     await _biometricService.setScreenshotBlockingEnabled(enable);
     if (mounted) {
       setState(() => _blockScreenshotsEnabled = enable);
@@ -172,11 +180,11 @@ class _SettingsScreenState extends State<SettingsScreen>
           content: Text(
             enable
                 ? (_isIos
-                    ? 'Privacy screen enabled for App Switcher & screen recording'
-                    : 'Screenshots & screen capture blocked')
+                    ? l10n.setBPrivacyEnabledIos
+                    : l10n.setBScreenshotsBlocked)
                 : (_isIos
-                    ? 'Privacy screen disabled'
-                    : 'Screenshots allowed in Pawsitive'),
+                    ? l10n.setBPrivacyDisabledIos
+                    : l10n.setBScreenshotsAllowed),
           ),
         ),
       );
@@ -184,6 +192,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _toggleHealthConnect(bool enable) async {
+    final l10n = context.l10n;
     if (enable) {
       final avail = await _healthConnectService.checkAvailability();
       if (avail != HealthConnectAvailability.available) {
@@ -192,8 +201,8 @@ class _SettingsScreenState extends State<SettingsScreen>
             SnackBar(
               content: Text(
                 avail == HealthConnectAvailability.updateRequired
-                    ? 'Please install or update Android Health Connect first.'
-                    : '$_healthPlatformName is not available on this device.',
+                    ? l10n.setBHealthInstallUpdate
+                    : l10n.setBHealthNotAvailable(_healthPlatformName),
               ),
             ),
           );
@@ -205,7 +214,8 @@ class _SettingsScreenState extends State<SettingsScreen>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('$_healthPlatformName read permissions were not granted.'),
+              content:
+                  Text(l10n.setBHealthPermissionsDenied(_healthPlatformName)),
             ),
           );
         }
@@ -219,7 +229,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (mounted) {
         setState(() => _healthConnectEnabled = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$_healthPlatformName auto-import disabled')),
+          SnackBar(
+              content:
+                  Text(l10n.setBHealthAutoImportDisabled(_healthPlatformName))),
         );
       }
     }
@@ -227,6 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _importHealthConnectNow({int days = 7}) async {
     if (_isImportingHealth) return;
+    final l10n = context.l10n;
     setState(() => _isImportingHealth = true);
     try {
       final result = await _healthConnectService.importRecentDays(days: days);
@@ -243,8 +256,12 @@ class _SettingsScreenState extends State<SettingsScreen>
           SnackBar(
             content: Text(
               result.daysWithData > 0
-                  ? 'Imported ${result.daysWithData} day(s) from $_healthPlatformName (${result.entriesUpdated} entry updated)'
-                  : 'No $_healthPlatformName sleep, step, or HRV records found in the last $days days.',
+                  ? l10n.setBHealthImported(
+                      result.daysWithData,
+                      _healthPlatformName,
+                      result.entriesUpdated,
+                    )
+                  : l10n.setBHealthNoRecords(_healthPlatformName, days),
             ),
           ),
         );
@@ -253,7 +270,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (mounted) {
         setState(() => _isImportingHealth = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to read $_healthPlatformName data.')),
+          SnackBar(
+              content: Text(l10n.setBHealthReadFailed(_healthPlatformName))),
         );
       }
     }
@@ -266,31 +284,32 @@ class _SettingsScreenState extends State<SettingsScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Import Health History',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ctx.l10n.setBImportHistoryTitle,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
             ListTile(
               leading: const Icon(Icons.today_rounded),
-              title: const Text('Last 7 days'),
+              title: Text(ctx.l10n.setBLast7Days),
               onTap: () => Navigator.pop(ctx, 7),
             ),
             ListTile(
               leading: const Icon(Icons.date_range_rounded),
-              title: const Text('Last 30 days'),
-              subtitle: const Text('Standard Health Connect history limit'),
+              title: Text(ctx.l10n.setBLast30Days),
+              subtitle: Text(ctx.l10n.setBLast30DaysHint),
               onTap: () => Navigator.pop(ctx, 30),
             ),
             ListTile(
               leading: const Icon(Icons.calendar_month_rounded),
-              title: const Text('Last 90 days'),
-              subtitle: const Text('Requires historical access if older than 30 days'),
+              title: Text(ctx.l10n.setBLast90Days),
+              subtitle: Text(ctx.l10n.setBLast90DaysHint),
               onTap: () => Navigator.pop(ctx, 90),
             ),
             const SizedBox(height: 8),
@@ -304,40 +323,81 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   String _healthConnectSubtitle() {
+    final l10n = context.l10n;
     if (_healthAvailability == HealthConnectAvailability.updateRequired) {
-      return 'Health Connect update required';
+      return l10n.setBHealthUpdateRequired;
     }
     if (_healthAvailability == HealthConnectAvailability.unavailable) {
-      return _isIos
-          ? 'Sleep, steps, calories & HRV (Apple Health)'
-          : 'Sleep, steps, calories & HRV (Android Health Connect)';
+      return _isIos ? l10n.setBHealthDescIos : l10n.setBHealthDescAndroid;
     }
     if (!_healthConnectEnabled) {
-      return 'Opt-in import of sleep, steps, resting HR & HRV';
+      return l10n.setBHealthOptIn;
     }
     if (_healthLastImportMs == null) {
-      return 'Enabled · Ready to import';
+      return l10n.setBHealthReady;
     }
-    final dt = DateTime.fromMillisecondsSinceEpoch(_healthLastImportMs!).toLocal();
+    final dt =
+        DateTime.fromMillisecondsSinceEpoch(_healthLastImportMs!).toLocal();
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
-    return 'Enabled · Last import ${dt.month}/${dt.day} $hh:$mm';
+    return l10n.setBHealthLastImport('${dt.month}/${dt.day} $hh:$mm');
+  }
+
+  Future<void> _showLanguageDialog(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final currentCode = LocaleController.instance.locale?.languageCode;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(l10n?.settingsLanguage ?? 'Language'),
+        children: [
+          RadioListTile<String?>(
+            title: Text(l10n?.settingsLanguageSystem ?? 'System Default'),
+            value: null,
+            groupValue: currentCode,
+            onChanged: (val) {
+              LocaleController.instance.setLocale(null);
+              Navigator.pop(ctx);
+            },
+          ),
+          RadioListTile<String?>(
+            title: Text(l10n?.settingsLanguageEn ?? 'English'),
+            value: 'en',
+            groupValue: currentCode,
+            onChanged: (val) {
+              LocaleController.instance.setLocale(const Locale('en'));
+              Navigator.pop(ctx);
+            },
+          ),
+          RadioListTile<String?>(
+            title: Text(l10n?.settingsLanguageFr ?? 'Français'),
+            value: 'fr',
+            groupValue: currentCode,
+            onChanged: (val) {
+              LocaleController.instance.setLocale(const Locale('fr'));
+              Navigator.pop(ctx);
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   String _themeLabel(AppThemeMode mode) => switch (mode) {
-        AppThemeMode.system => 'System',
-        AppThemeMode.light => 'Light',
-        AppThemeMode.dark => 'Dark',
-        AppThemeMode.amoled => 'AMOLED',
+        AppThemeMode.system => context.l10n.setBThemeSystem,
+        AppThemeMode.light => context.l10n.setBThemeLight,
+        AppThemeMode.dark => context.l10n.setBThemeDark,
+        AppThemeMode.amoled => context.l10n.setBThemeAmoled,
       };
 
   String _syncSummary() {
-    if (_serverUrl.trim().isEmpty) return 'Not configured';
-    if (_lastSyncTs <= 0) return 'Configured · Never synced';
+    final l10n = context.l10n;
+    if (_serverUrl.trim().isEmpty) return l10n.setBNotConfigured;
+    if (_lastSyncTs <= 0) return l10n.setBConfiguredNeverSynced;
     final dt = DateTime.fromMillisecondsSinceEpoch(_lastSyncTs).toLocal();
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
-    return 'Synced ${dt.month}/${dt.day} $hh:$mm';
+    return l10n.setBSyncedAt('${dt.month}/${dt.day} $hh:$mm');
   }
 
   @override
@@ -347,21 +407,23 @@ class _SettingsScreenState extends State<SettingsScreen>
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(context.l10n.settingsTitle)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         children: [
-          _buildSectionHeader(theme, 'Personalization'),
+          _buildSectionHeader(theme, context.l10n.setBPersonalization),
           Card(
             clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Column(
               children: [
                 _buildNavTile(
                   context,
                   icon: Icons.palette_rounded,
-                  title: 'Appearance',
-                  subtitle: '${_themeLabel(widget.currentThemeMode)} · ${widget.currentPalette.name}',
+                  title: context.l10n.settingsAppearance,
+                  subtitle:
+                      '${_themeLabel(widget.currentThemeMode)} · ${widget.currentPalette.name}',
                   onTap: () {
                     Navigator.push(
                       context,
@@ -376,12 +438,40 @@ class _SettingsScreenState extends State<SettingsScreen>
                     );
                   },
                 ),
-                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                ListenableBuilder(
+                  listenable: LocaleController.instance,
+                  builder: (context, _) {
+                    final l10n = AppLocalizations.of(context);
+                    final currentCode =
+                        LocaleController.instance.locale?.languageCode;
+                    final langLabel = currentCode == 'fr'
+                        ? (l10n?.settingsLanguageFr ?? 'Français')
+                        : currentCode == 'en'
+                            ? (l10n?.settingsLanguageEn ?? 'English')
+                            : (l10n?.settingsLanguageSystem ??
+                                'System Default');
+                    return _buildNavTile(
+                      context,
+                      icon: Icons.language_rounded,
+                      title: l10n?.settingsLanguage ?? 'Language',
+                      subtitle: langLabel,
+                      onTap: () => _showLanguageDialog(context),
+                    );
+                  },
+                ),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 _buildNavTile(
                   context,
                   icon: Icons.category_rounded,
-                  title: 'Tags & Categories',
-                  subtitle: 'Activities, emotions, counter & duration habits',
+                  title: context.l10n.settingsTagsCategories,
+                  subtitle: context.l10n.settingsTagsCategoriesSubtitle,
                   onTap: () {
                     Navigator.push(
                       context,
@@ -393,18 +483,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                     );
                   },
                 ),
-                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 _buildNavTile(
                   context,
                   icon: Icons.alarm_rounded,
-                  title: 'Daily Reminders',
+                  title: context.l10n.setBDailyReminders,
                   subtitle: _activeRemindersCount > 0
-                      ? '$_activeRemindersCount active reminder${_activeRemindersCount > 1 ? 's' : ''}'
-                      : 'Off',
+                      ? context.l10n.setBActiveReminders(_activeRemindersCount)
+                      : context.l10n.setBOff,
                   onTap: () async {
                     await Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const DailyRemindersScreen()),
+                      MaterialPageRoute(
+                          builder: (_) => const DailyRemindersScreen()),
                     );
                     _loadSettings();
                   },
@@ -413,36 +507,40 @@ class _SettingsScreenState extends State<SettingsScreen>
             ),
           ),
           const SizedBox(height: 18),
-
-          _buildSectionHeader(theme, 'Sync & Security'),
+          _buildSectionHeader(theme, context.l10n.setBSyncSecurity),
           Card(
             clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Column(
               children: [
                 _buildNavTile(
                   context,
                   icon: Icons.cloud_sync_rounded,
-                  title: 'Cloud Sync',
+                  title: context.l10n.settingsCloudSync,
                   subtitle: _syncSummary(),
                   onTap: () async {
                     await Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => CloudSyncScreen(onDataChanged: widget.onDataChanged),
+                        builder: (_) => CloudSyncScreen(
+                            onDataChanged: widget.onDataChanged),
                       ),
                     );
                     _loadSettings();
                   },
                 ),
-                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 ValueListenableBuilder<VaultStatus>(
                   valueListenable: E2eeService.instance.statusNotifier,
                   builder: (ctx, status, _) {
                     final String label = switch (status) {
-                      VaultStatus.unlocked => 'Unlocked · AES-256-GCM',
-                      VaultStatus.locked => 'Locked · Passphrase required',
-                      VaultStatus.off => 'Inactive · Plaintext sync',
+                      VaultStatus.unlocked => ctx.l10n.setBVaultUnlocked,
+                      VaultStatus.locked => ctx.l10n.setBVaultLocked,
+                      VaultStatus.off => ctx.l10n.setBVaultOff,
                     };
                     final Color badgeColor = switch (status) {
                       VaultStatus.unlocked => Colors.green,
@@ -454,14 +552,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                       icon: status == VaultStatus.unlocked
                           ? Icons.verified_user_rounded
                           : Icons.enhanced_encryption_rounded,
-                      title: 'End-to-End Encryption',
+                      title: ctx.l10n.setBE2ee,
                       subtitle: label,
-                      subtitleColor: status == VaultStatus.off ? null : badgeColor,
+                      subtitleColor:
+                          status == VaultStatus.off ? null : badgeColor,
                       onTap: () async {
                         await Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => E2eeVaultScreen(onDataChanged: widget.onDataChanged),
+                            builder: (_) => E2eeVaultScreen(
+                                onDataChanged: widget.onDataChanged),
                           ),
                         );
                         _loadSettings();
@@ -469,20 +569,27 @@ class _SettingsScreenState extends State<SettingsScreen>
                     );
                   },
                 ),
-                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 _buildNavTile(
                   context,
                   icon: Icons.vpn_key_rounded,
-                  title: 'Tokens & Sessions',
-                  subtitle: 'Manage Personal Access Tokens & active sessions',
+                  title: context.l10n.setBTokensSessions,
+                  subtitle: context.l10n.setBTokensSessionsSubtitle,
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const AccountSecurityScreen()),
+                      MaterialPageRoute(
+                          builder: (_) => const AccountSecurityScreen()),
                     );
                   },
                 ),
-                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 SwitchListTile(
                   secondary: Container(
                     padding: const EdgeInsets.all(9),
@@ -496,15 +603,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                       size: 20,
                     ),
                   ),
-                  title: const Text(
-                    'Biometric App Lock',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  title: Text(
+                    context.l10n.setBBiometricLock,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  subtitle: const Text('Require fingerprint, face, or PIN on open'),
+                  subtitle: Text(context.l10n.setBBiometricLockSubtitle),
                   value: _biometricLockEnabled,
                   onChanged: _toggleBiometricLock,
                 ),
-                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 SwitchListTile(
                   secondary: Container(
                     padding: const EdgeInsets.all(9),
@@ -519,13 +629,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   title: Text(
-                    _isIos ? 'Privacy Screen' : 'Block Screenshots',
+                    _isIos
+                        ? context.l10n.setBPrivacyScreen
+                        : context.l10n.setBBlockScreenshots,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(
                     _isIos
-                        ? 'Blur journal in App Switcher & during screen recording'
-                        : 'Prevent screenshots & screen recording on this device',
+                        ? context.l10n.setBPrivacyScreenSubtitleIos
+                        : context.l10n.setBBlockScreenshotsSubtitle,
                   ),
                   value: _blockScreenshotsEnabled,
                   onChanged: _toggleBlockScreenshots,
@@ -534,11 +646,11 @@ class _SettingsScreenState extends State<SettingsScreen>
             ),
           ),
           const SizedBox(height: 18),
-
-          _buildSectionHeader(theme, 'Data'),
+          _buildSectionHeader(theme, context.l10n.setBData),
           Card(
             clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Column(
               children: [
                 SwitchListTile(
@@ -567,16 +679,19 @@ class _SettingsScreenState extends State<SettingsScreen>
                   onChanged: _toggleHealthConnect,
                 ),
                 if (_healthConnectEnabled) ...[
-                  Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                  Divider(
+                      height: 1,
+                      indent: 68,
+                      color: scheme.outlineVariant.withValues(alpha: 0.4)),
                   ListTile(
                     leading: const SizedBox(width: 38),
-                    title: const Text(
-                      'Import Health Data',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    title: Text(
+                      context.l10n.setBImportHealthData,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    subtitle: const Text(
-                      'Auto-syncs daily (24h cooldown). Tap for 7d / 30d / 90d range.',
-                      style: TextStyle(fontSize: 12),
+                    subtitle: Text(
+                      context.l10n.setBImportHealthDataSubtitle,
+                      style: const TextStyle(fontSize: 12),
                     ),
                     onTap: _isImportingHealth ? null : _pickHealthImportRange,
                     trailing: _isImportingHealth
@@ -587,21 +702,25 @@ class _SettingsScreenState extends State<SettingsScreen>
                           )
                         : FilledButton.tonal(
                             onPressed: () => _importHealthConnectNow(days: 7),
-                            child: const Text('Sync Now'),
+                            child: Text(context.l10n.setBSyncNow),
                           ),
                   ),
                 ],
-                Divider(height: 1, indent: 68, color: scheme.outlineVariant.withValues(alpha: 0.4)),
+                Divider(
+                    height: 1,
+                    indent: 68,
+                    color: scheme.outlineVariant.withValues(alpha: 0.4)),
                 _buildNavTile(
                   context,
                   icon: Icons.folder_zip_outlined,
-                  title: 'Backup & Restore',
-                  subtitle: 'Import or export portable JSON backups & setup wizard',
+                  title: context.l10n.setBBackupRestore,
+                  subtitle: context.l10n.setBBackupRestoreSubtitle,
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => BackupRestoreScreen(onDataChanged: widget.onDataChanged),
+                        builder: (_) => BackupRestoreScreen(
+                            onDataChanged: widget.onDataChanged),
                       ),
                     );
                   },
@@ -610,7 +729,6 @@ class _SettingsScreenState extends State<SettingsScreen>
             ),
           ),
           const SizedBox(height: 16),
-
           _buildVersionFooter(context, theme),
         ],
       ),
@@ -671,35 +789,39 @@ class _SettingsScreenState extends State<SettingsScreen>
     String badgeLabel;
 
     if (_serverCompat == null) {
-      badgeBg = theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
+      badgeBg =
+          theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
       badgeTextColor = theme.colorScheme.onSurfaceVariant;
       badgeBorderColor = theme.colorScheme.outlineVariant;
       badgeIcon = Icons.hourglass_empty_rounded;
-      badgeLabel = 'Checking Server...';
+      badgeLabel = context.l10n.setBCheckingServer;
     } else if (!_serverCompat!.reachable) {
-      badgeBg = theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
+      badgeBg =
+          theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
       badgeTextColor = theme.colorScheme.onSurfaceVariant;
       badgeBorderColor = theme.colorScheme.outlineVariant;
       badgeIcon = Icons.cloud_off_rounded;
-      badgeLabel = 'Offline Mode (Local)';
+      badgeLabel = context.l10n.setBOfflineMode;
     } else if (_serverCompat!.status == ServerCompatibilityStatus.match) {
       badgeBg = Colors.green.withValues(alpha: 0.12);
       badgeTextColor = Colors.green.shade600;
       badgeBorderColor = Colors.green.withValues(alpha: 0.3);
       badgeIcon = Icons.check_circle_rounded;
-      badgeLabel = 'Server v${_serverCompat!.serverVersion} (Matched)';
+      badgeLabel = context.l10n.setBServerMatched(_serverCompat!.serverVersion ?? '');
     } else if (_serverCompat!.status == ServerCompatibilityStatus.compatible) {
       badgeBg = Colors.orange.withValues(alpha: 0.12);
       badgeTextColor = Colors.orange.shade700;
       badgeBorderColor = Colors.orange.withValues(alpha: 0.3);
       badgeIcon = Icons.sync_problem_rounded;
-      badgeLabel = 'Server v${_serverCompat!.serverVersion} (Compatible)';
+      badgeLabel =
+          context.l10n.setBServerCompatible(_serverCompat!.serverVersion ?? '');
     } else {
       badgeBg = Colors.red.withValues(alpha: 0.12);
       badgeTextColor = Colors.red.shade600;
       badgeBorderColor = Colors.red.withValues(alpha: 0.3);
       badgeIcon = Icons.cancel_rounded;
-      badgeLabel = 'Server v${_serverCompat!.serverVersion} (Mismatched)';
+      badgeLabel =
+          context.l10n.setBServerMismatched(_serverCompat!.serverVersion ?? '');
     }
 
     return Container(
@@ -707,7 +829,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+        border: Border.all(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -716,7 +839,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                'Pawsitive App v1.3.0 (Build 5)',
+                context.l10n.setBAppVersion('1.3.0', '5'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: theme.colorScheme.onSurface,
@@ -733,7 +856,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                'Protocol v1',
+                context.l10n.setBProtocol('1'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -771,10 +894,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                           height: 10,
                           child: CircularProgressIndicator(
                             strokeWidth: 1.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(badgeTextColor),
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(badgeTextColor),
                           ),
                         )
-                      : Icon(Icons.refresh_rounded, size: 12, color: badgeTextColor),
+                      : Icon(Icons.refresh_rounded,
+                          size: 12, color: badgeTextColor),
                 ],
               ),
             ),

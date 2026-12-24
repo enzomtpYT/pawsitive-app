@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../data/datasources/backup_service.dart';
 import '../../data/datasources/template_loader_service.dart';
 
@@ -10,7 +11,8 @@ class OnboardingDialog extends StatefulWidget {
     required this.onCompleted,
   });
 
-  static Future<void> show(BuildContext context, {required VoidCallback onCompleted}) {
+  static Future<void> show(BuildContext context,
+      {required VoidCallback onCompleted}) {
     return showDialog(
       context: context,
       barrierDismissible: false,
@@ -30,16 +32,18 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
   String? _statusMessage;
 
   Future<void> _importBackup() async {
+    final l10n = context.l10n;
     setState(() {
       _isLoading = true;
-      _statusMessage = 'Selecting backup file...';
+      _statusMessage = l10n.entrySelectingBackupFile;
     });
     try {
       final importedCount = await BackupService().pickAndImportBackup();
       if (importedCount != null && importedCount > 0) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Successfully imported $importedCount entries!')),
+            SnackBar(
+                content: Text(l10n.entryImportSuccessCount(importedCount))),
           );
           widget.onCompleted();
           Navigator.of(context).pop();
@@ -56,22 +60,26 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _statusMessage = 'Import error: $e';
+          _statusMessage = l10n.entryImportError('$e');
         });
       }
     }
   }
 
   Future<void> _importTemplates() async {
+    final l10n = context.l10n;
+    final langCode = Localizations.localeOf(context).languageCode;
     setState(() {
       _isLoading = true;
-      _statusMessage = 'Loading starter templates...';
+      _statusMessage = l10n.entryLoadingStarterTemplates;
     });
     try {
-      final count = await TemplateLoaderService().importAllStarterTemplates();
+      final count = await TemplateLoaderService().importAllStarterTemplates(
+        languageCode: langCode,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Loaded $count starter tags & categories!')),
+          SnackBar(content: Text(l10n.entryLoadedStarterTags(count))),
         );
         widget.onCompleted();
         Navigator.of(context).pop();
@@ -80,7 +88,7 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _statusMessage = 'Error loading templates: $e';
+          _statusMessage = l10n.entryErrorLoadingTemplates('$e');
         });
       }
     }
@@ -94,6 +102,7 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.88;
 
     return Dialog(
@@ -127,7 +136,7 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
               ),
               const SizedBox(height: 18),
               Text(
-                'Welcome to Pawsitive',
+                l10n.entryWelcomeTitle,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -135,7 +144,7 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'How would you like to set up your tracker?',
+                l10n.entryOnboardingSubtitle,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -149,7 +158,7 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
                       const CircularProgressIndicator(),
                       const SizedBox(height: 16),
                       Text(
-                        _statusMessage ?? 'Processing...',
+                        _statusMessage ?? l10n.entryProcessing,
                         style: theme.textTheme.bodyMedium,
                       ),
                     ],
@@ -163,8 +172,8 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
                   icon: Icons.folder_open_rounded,
                   iconBgColor: theme.colorScheme.primaryContainer,
                   iconColor: theme.colorScheme.onPrimaryContainer,
-                  title: 'Import Backup File',
-                  subtitle: 'Restore a JSON backup from other apps or previous history.',
+                  title: l10n.entryImportBackupTitle,
+                  subtitle: l10n.entryImportBackupSubtitle,
                   onTap: _importBackup,
                 ),
                 const SizedBox(height: 12),
@@ -175,8 +184,8 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
                   icon: Icons.auto_awesome_rounded,
                   iconBgColor: theme.colorScheme.secondaryContainer,
                   iconColor: theme.colorScheme.onSecondaryContainer,
-                  title: 'Load Starter Templates',
-                  subtitle: 'Start with minimal emotions, daily routines & self-care tags.',
+                  title: l10n.entryLoadStarterTitle,
+                  subtitle: l10n.entryLoadStarterSubtitle,
                   onTap: _importTemplates,
                 ),
                 const SizedBox(height: 12),
@@ -187,8 +196,8 @@ class _OnboardingDialogState extends State<OnboardingDialog> {
                   icon: Icons.edit_note_rounded,
                   iconBgColor: theme.colorScheme.tertiaryContainer,
                   iconColor: theme.colorScheme.onTertiaryContainer,
-                  title: 'Start Blank',
-                  subtitle: 'Clean slate. Create custom categories and tags on the fly.',
+                  title: l10n.entryStartBlankTitle,
+                  subtitle: l10n.entryStartBlankSubtitle,
                   onTap: _startBlank,
                 ),
               ],

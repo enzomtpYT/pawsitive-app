@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/notifications/reminder_service.dart';
 import '../../domain/models/reminder.dart';
 import '../widgets/reminder_edit_dialog.dart';
@@ -71,9 +72,9 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
       setState(() => _canScheduleExact = allowed);
       if (allowed) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Exact alarms enabled — reminders will arrive right on time.'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(context.l10n.setBExactAlarmsEnabled),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -95,19 +96,21 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
   String _formatTime(int hour, int minute) {
     final now = DateTime.now();
     final dt = DateTime(now.year, now.month, now.day, hour, minute);
-    return DateFormat.jm().format(dt);
+    return DateFormat.jm(Localizations.localeOf(context).toLanguageTag())
+        .format(dt);
   }
 
   Future<void> _toggleReminder(Reminder reminder, bool enabled) async {
     await _reminderService.toggleReminder(reminder.id, enabled);
     await _loadReminders();
     if (mounted) {
+      final timeStr = _formatTime(reminder.hour, reminder.minute);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             enabled
-                ? 'Reminder set for ${_formatTime(reminder.hour, reminder.minute)}'
-                : 'Reminder disabled',
+                ? context.l10n.setBReminderSetFor(timeStr)
+                : context.l10n.setBReminderDisabled,
           ),
           duration: const Duration(seconds: 2),
         ),
@@ -116,17 +119,18 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
   }
 
   Future<void> _deleteReminder(Reminder reminder) async {
+    final timeStr = _formatTime(reminder.hour, reminder.minute);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Reminder?'),
+        title: Text(ctx.l10n.setBDeleteReminderTitle),
         content: Text(
-          'Delete reminder for ${_formatTime(reminder.hour, reminder.minute)}?',
+          ctx.l10n.setBDeleteReminderConfirm(timeStr),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+            child: Text(ctx.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -134,7 +138,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
               backgroundColor: Theme.of(ctx).colorScheme.error,
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
-            child: const Text('Delete'),
+            child: Text(ctx.l10n.delete),
           ),
         ],
       ),
@@ -145,9 +149,9 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
       await _loadReminders();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Reminder deleted'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(context.l10n.setBReminderDeleted),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -162,12 +166,13 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
         await _reminderService.saveReminder(saved);
         await _loadReminders();
         if (mounted) {
+          final timeStr = _formatTime(saved.hour, saved.minute);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
                 reminder == null
-                    ? 'Reminder created for ${_formatTime(saved.hour, saved.minute)}'
-                    : 'Reminder updated',
+                    ? context.l10n.setBReminderCreatedFor(timeStr)
+                    : context.l10n.setBReminderUpdated,
               ),
               duration: const Duration(seconds: 2),
             ),
@@ -184,19 +189,21 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Daily Reminders'),
+        title: Text(context.l10n.setBDailyReminders),
         actions: [
-          if (kDebugMode && const bool.fromEnvironment('ENABLE_DEBUG_ACTIONS', defaultValue: false))
+          if (kDebugMode &&
+              const bool.fromEnvironment('ENABLE_DEBUG_ACTIONS',
+                  defaultValue: false))
             IconButton(
-              tooltip: 'Send Test Notification',
+              tooltip: context.l10n.setBSendTestNotification,
               icon: const Icon(Icons.notifications_active_outlined),
               onPressed: () async {
                 await _reminderService.showTestNotification();
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Test notification sent! Check your notification shade.'),
-                      duration: Duration(seconds: 3),
+                    SnackBar(
+                      content: Text(context.l10n.setBTestNotificationSent),
+                      duration: const Duration(seconds: 3),
                     ),
                   );
                 }
@@ -207,7 +214,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditDialog(),
         icon: const Icon(Icons.notification_add_rounded),
-        label: const Text('Add Reminder'),
+        label: Text(context.l10n.setBAddReminder),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -223,7 +230,8 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+                    color: theme.colorScheme.primaryContainer
+                        .withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: theme.colorScheme.primary.withValues(alpha: 0.15),
@@ -249,15 +257,16 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                           children: [
                             Text(
                               activeCount == 0
-                                  ? 'No active reminders'
-                                  : '$activeCount active ${activeCount == 1 ? 'reminder' : 'reminders'}',
+                                  ? context.l10n.setBNoActiveReminders
+                                  : context.l10n
+                                      .setBActiveReminders(activeCount),
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Reminders help keep your daily tracking streak alive. Tapping a reminder opens that exact day in Edit Mode — even after midnight.',
+                              context.l10n.setBRemindersInfoBody,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -273,10 +282,12 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.tertiaryContainer.withValues(alpha: 0.45),
+                      color: theme.colorScheme.tertiaryContainer
+                          .withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: theme.colorScheme.tertiary.withValues(alpha: 0.25),
+                        color:
+                            theme.colorScheme.tertiary.withValues(alpha: 0.25),
                       ),
                     ),
                     child: Row(
@@ -291,7 +302,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Prevent delayed reminders',
+                                context.l10n.setBPreventDelayedReminders,
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.bold,
                                   color: theme.colorScheme.onTertiaryContainer,
@@ -299,9 +310,10 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Allow exact alarms so Android delivers reminders on time instead of batching them in Doze mode.',
+                                context.l10n.setBExactAlarmsDesc,
                                 style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onTertiaryContainer.withValues(alpha: 0.85),
+                                  color: theme.colorScheme.onTertiaryContainer
+                                      .withValues(alpha: 0.85),
                                 ),
                               ),
                             ],
@@ -310,7 +322,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                         const SizedBox(width: 10),
                         FilledButton.tonal(
                           onPressed: _enableExactAlarms,
-                          child: const Text('Enable'),
+                          child: Text(context.l10n.setBEnable),
                         ),
                       ],
                     ),
@@ -322,7 +334,8 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                     side: BorderSide(
-                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                      color: theme.colorScheme.outlineVariant
+                          .withValues(alpha: 0.4),
                     ),
                   ),
                   child: SwitchListTile(
@@ -330,13 +343,14 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                       Icons.local_fire_department_rounded,
                       color: theme.colorScheme.primary,
                     ),
-                    title: const Text(
-                      'Evening Streak-at-Risk Nudge',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                    title: Text(
+                      context.l10n.setBStreakNudgeTitle,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 14),
                     ),
-                    subtitle: const Text(
-                      'Gentle 9:30 PM reminder if your active streak has no check-in yet',
-                      style: TextStyle(fontSize: 12),
+                    subtitle: Text(
+                      context.l10n.setBStreakNudgeSubtitle,
+                      style: const TextStyle(fontSize: 12),
                     ),
                     value: _streakNudgeEnabled,
                     onChanged: (val) async {
@@ -362,14 +376,14 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'No reminders configured',
+                            context.l10n.setBNoRemindersConfigured,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Tap "Add Reminder" below to schedule your first reminder.',
+                            context.l10n.setBNoRemindersHint,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -389,8 +403,10 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                           borderRadius: BorderRadius.circular(22),
                           side: BorderSide(
                             color: reminder.isEnabled
-                                ? theme.colorScheme.primary.withValues(alpha: 0.2)
-                                : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                                ? theme.colorScheme.primary
+                                    .withValues(alpha: 0.2)
+                                : theme.colorScheme.outlineVariant
+                                    .withValues(alpha: 0.4),
                           ),
                         ),
                         child: InkWell(
@@ -405,7 +421,8 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                   decoration: BoxDecoration(
                                     color: reminder.isEnabled
                                         ? theme.colorScheme.primaryContainer
-                                        : theme.colorScheme.surfaceContainerHighest,
+                                        : theme.colorScheme
+                                            .surfaceContainerHighest,
                                     shape: BoxShape.circle,
                                   ),
                                   child: Icon(
@@ -437,7 +454,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                             ),
                                           ),
                                           const SizedBox(width: 8),
-                                           Container(
+                                          Container(
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 8, vertical: 2),
                                             decoration: BoxDecoration(
@@ -447,7 +464,8 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                                   BorderRadius.circular(8),
                                             ),
                                             child: Text(
-                                              reminder.daysLabel,
+                                              reminder.localizedDaysLabel(
+                                                  context.l10n),
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w600,
@@ -459,8 +477,10 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                           if (reminder.skipIfLogged) ...[
                                             const SizedBox(width: 6),
                                             Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                  horizontal: 6, vertical: 2),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
                                               decoration: BoxDecoration(
                                                 color: theme.colorScheme
                                                     .tertiaryContainer,
@@ -468,7 +488,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                                     BorderRadius.circular(8),
                                               ),
                                               child: Text(
-                                                'Smart Skip',
+                                                context.l10n.setBSmartSkip,
                                                 style: TextStyle(
                                                   fontSize: 10,
                                                   fontWeight: FontWeight.w600,
@@ -482,7 +502,11 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        reminder.effectiveMessage,
+                                        reminder.effectiveMessage ==
+                                                Reminder.defaultMessage
+                                            ? context
+                                                .l10n.setBReminderDefaultMsg
+                                            : reminder.effectiveMessage,
                                         style: theme.textTheme.bodyMedium
                                             ?.copyWith(
                                           color: reminder.isEnabled
@@ -497,7 +521,7 @@ class _DailyRemindersScreenState extends State<DailyRemindersScreen>
                                   ),
                                 ),
                                 IconButton(
-                                  tooltip: 'Delete',
+                                  tooltip: context.l10n.delete,
                                   icon: Icon(
                                     Icons.delete_outline_rounded,
                                     color: theme.colorScheme.error,

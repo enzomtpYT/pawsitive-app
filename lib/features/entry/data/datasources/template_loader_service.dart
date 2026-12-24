@@ -20,10 +20,10 @@ class TemplateCategory {
 }
 
 class TemplateLoaderService {
-  static List<TemplateCategory>? _cachedTemplates;
+  static final Map<String, List<TemplateCategory>> _cachedTemplatesByLang = {};
 
-  Future<int> importAllStarterTemplates() async {
-    final templates = await loadTemplates();
+  Future<int> importAllStarterTemplates({String? languageCode}) async {
+    final templates = await loadTemplates(languageCode: languageCode);
     final localDB = LocalDatabase.instance;
     final existingCategories = await localDB.getAllCategories();
     int importedTagsCount = 0;
@@ -54,23 +54,33 @@ class TemplateLoaderService {
     return importedTagsCount;
   }
 
-  Future<List<TemplateCategory>> loadTemplates() async {
-    if (_cachedTemplates != null) return _cachedTemplates!;
+  Future<List<TemplateCategory>> loadTemplates({String? languageCode}) async {
+    final lang =
+        (languageCode ?? 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
+    final cached = _cachedTemplatesByLang[lang];
+    if (cached != null) return cached;
 
     try {
-      final raw = await rootBundle.loadString('assets/tags/templates_en.json');
+      final assetPath = lang == 'fr'
+          ? 'assets/tags/templates_fr.json'
+          : 'assets/tags/templates_en.json';
+      final raw = await rootBundle.loadString(assetPath);
       final List<dynamic> jsonList = jsonDecode(raw);
 
       final List<TemplateCategory> result = [];
       for (final group in jsonList) {
-        final groupName = group['name'] as String? ?? 'General';
+        final groupName =
+            group['name'] as String? ?? (lang == 'fr' ? 'Général' : 'General');
         final tagCategories = (group['tagCategories'] as List<dynamic>?) ?? [];
 
         for (final cat in tagCategories) {
           final cName = cat['cName'] as String? ?? '';
           final cDesc = cat['cDescription'] as String? ?? '';
           final rawTags = (cat['tags'] as List<dynamic>?) ?? [];
-          final tags = rawTags.map((t) => t.toString().trim()).where((t) => t.isNotEmpty).toList();
+          final tags = rawTags
+              .map((t) => t.toString().trim())
+              .where((t) => t.isNotEmpty)
+              .toList();
           final isDefault = (cat['isDefault'] as bool?) ?? false;
 
           result.add(TemplateCategory(
@@ -83,24 +93,80 @@ class TemplateLoaderService {
         }
       }
 
-      _cachedTemplates = result;
+      _cachedTemplatesByLang[lang] = result;
       return result;
     } catch (_) {
-      return _fallbackTemplates();
+      return _fallbackTemplates(lang);
     }
   }
 
-  static List<TemplateCategory> _fallbackTemplates() {
+  static List<TemplateCategory> _fallbackTemplates(String lang) {
+    if (lang == 'fr') {
+      return [
+        TemplateCategory(
+          groupName: 'Bien-être émotionnel et mental',
+          categoryName: 'Émotions',
+          description: 'Suivez vos états émotionnels quotidiens',
+          tags: [
+            'Heureux',
+            'Triste',
+            'En colère',
+            'Anxieux',
+            'Enthousiaste',
+            'Calme',
+            'Irrité',
+            'Frustré',
+            'Reconnaissant',
+            'Content',
+            'Seul',
+            'Débordé',
+            'Stressé',
+            'Plein d\'espoir',
+            'Motivé'
+          ],
+          isDefault: true,
+        ),
+        TemplateCategory(
+          groupName: 'Vie quotidienne et habitudes',
+          categoryName: 'Activités',
+          description: 'Suivez vos activités quotidiennes',
+          tags: [
+            'Travail',
+            'Études',
+            'Ménage',
+            'Courses',
+            'Achats',
+            'Lessive',
+            'Cuisine',
+            'Réunion',
+            'Factures',
+            'Vaisselle'
+          ],
+          isDefault: true,
+        ),
+      ];
+    }
     return [
       TemplateCategory(
         groupName: 'Emotional & Mental Well-being',
         categoryName: 'Emotions',
         description: 'Track daily emotional states',
         tags: [
-          'Happy', 'Sad', 'Angry', 'Anxious', 'Excited',
-          'Calm', 'Irritated', 'Frustrated', 'Grateful',
-          'Content', 'Lonely', 'Overwhelmed', 'Stressed',
-          'Hopeful', 'Motivated'
+          'Happy',
+          'Sad',
+          'Angry',
+          'Anxious',
+          'Excited',
+          'Calm',
+          'Irritated',
+          'Frustrated',
+          'Grateful',
+          'Content',
+          'Lonely',
+          'Overwhelmed',
+          'Stressed',
+          'Hopeful',
+          'Motivated'
         ],
         isDefault: true,
       ),
@@ -109,9 +175,16 @@ class TemplateLoaderService {
         categoryName: 'Activities',
         description: 'Monitor daily activities',
         tags: [
-          'Work', 'Studying', 'Cleaning', 'Errands',
-          'Grocery Shopping', 'Laundry', 'Cooking',
-          'Work Meeting', 'Paid Bills', 'Did Dishes'
+          'Work',
+          'Studying',
+          'Cleaning',
+          'Errands',
+          'Grocery Shopping',
+          'Laundry',
+          'Cooking',
+          'Work Meeting',
+          'Paid Bills',
+          'Did Dishes'
         ],
         isDefault: true,
       ),

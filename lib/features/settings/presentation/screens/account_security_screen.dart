@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/network/auth_api_service.dart';
 
 class AccountSecurityScreen extends StatefulWidget {
@@ -72,9 +73,52 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     }
   }
 
-  String _formatTs(int? ms) {
-    if (ms == null || ms <= 0) return 'Never';
-    return DateFormat.yMMMd().add_Hm().format(DateTime.fromMillisecondsSinceEpoch(ms).toLocal());
+  String _formatTs(BuildContext context, int? ms) {
+    if (ms == null || ms <= 0) return context.l10n.setASecNever;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return DateFormat.yMMMd(locale)
+        .add_Hm()
+        .format(DateTime.fromMillisecondsSinceEpoch(ms).toLocal());
+  }
+
+  String _localizedScopeLabel(
+      BuildContext context, String scopeId, String fallback) {
+    switch (scopeId) {
+      case 'diary:sync':
+        return context.l10n.setAScopeDiarySyncLabel;
+      case 'diary:read':
+        return context.l10n.setAScopeDiaryReadLabel;
+      case 'telemetry:write':
+        return context.l10n.setAScopeTelemetryWriteLabel;
+      case 'telemetry:read':
+        return context.l10n.setAScopeTelemetryReadLabel;
+      case 'backup:export':
+        return context.l10n.setAScopeBackupExportLabel;
+      case '*':
+        return context.l10n.setAScopeFullAccessLabel;
+      default:
+        return fallback;
+    }
+  }
+
+  String _localizedScopeDesc(
+      BuildContext context, String scopeId, String fallback) {
+    switch (scopeId) {
+      case 'diary:sync':
+        return context.l10n.setAScopeDiarySyncDesc;
+      case 'diary:read':
+        return context.l10n.setAScopeDiaryReadDesc;
+      case 'telemetry:write':
+        return context.l10n.setAScopeTelemetryWriteDesc;
+      case 'telemetry:read':
+        return context.l10n.setAScopeTelemetryReadDesc;
+      case 'backup:export':
+        return context.l10n.setAScopeBackupExportDesc;
+      case '*':
+        return context.l10n.setAScopeFullAccessDesc;
+      default:
+        return fallback;
+    }
   }
 
   void _showCreateTokenDialog() {
@@ -87,7 +131,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           scrollable: true,
-          title: const Text('New Personal Access Token'),
+          title: Text(ctx.l10n.setASecNewPatTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,20 +140,30 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                 controller: nameController,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: 'Token Label',
-                  hintText: 'e.g. Pixel 9 Sync or Backup Script',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  labelText: ctx.l10n.setASecTokenLabel,
+                  hintText: ctx.l10n.setASecTokenHint,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
               ),
               const SizedBox(height: 14),
-              const Text('Permissions (Scopes)', style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(
+                ctx.l10n.setASecPermissionsScopes,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 6),
               for (final scope in AuthApiService.availableScopes)
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(scope.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(scope.description, style: const TextStyle(fontSize: 11.5)),
+                  title: Text(
+                    _localizedScopeLabel(ctx, scope.id, scope.label),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    _localizedScopeDesc(ctx, scope.id, scope.description),
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                   value: selectedScopes.contains(scope.id),
                   onChanged: (checked) {
                     setDialogState(() {
@@ -125,27 +179,34 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
               DropdownButtonFormField<int?>(
                 initialValue: expiryDays,
                 decoration: InputDecoration(
-                  labelText: 'Expiration',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  labelText: ctx.l10n.setASecExpiration,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
-                items: const [
-                  DropdownMenuItem(value: 30, child: Text('30 days')),
-                  DropdownMenuItem(value: 90, child: Text('90 days')),
-                  DropdownMenuItem(value: 365, child: Text('1 year')),
-                  DropdownMenuItem(value: null, child: Text('Never expires')),
+                items: [
+                  DropdownMenuItem(
+                      value: 30, child: Text(ctx.l10n.setASecExpiry30Days)),
+                  DropdownMenuItem(
+                      value: 90, child: Text(ctx.l10n.setASecExpiry90Days)),
+                  DropdownMenuItem(
+                      value: 365, child: Text(ctx.l10n.setASecExpiry1Year)),
+                  DropdownMenuItem(
+                      value: null, child: Text(ctx.l10n.setASecExpiryNever)),
                 ],
                 onChanged: (val) => setDialogState(() => expiryDays = val),
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ctx.l10n.cancel)),
             FilledButton(
               onPressed: () async {
                 final name = nameController.text.trim();
                 if (name.isEmpty || selectedScopes.isEmpty) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('Enter a label and choose at least one scope.')),
+                    SnackBar(content: Text(ctx.l10n.setASecEnterLabelAndScope)),
                   );
                   return;
                 }
@@ -163,11 +224,13 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                 } catch (e) {
                   if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Token creation failed: $e')),
+                    SnackBar(
+                        content:
+                            Text(context.l10n.setASecTokenCreateFailed('$e'))),
                   );
                 }
               },
-              child: const Text('Create'),
+              child: Text(ctx.l10n.setASecCreate),
             ),
           ],
         ),
@@ -180,14 +243,12 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('Token Created'),
+        title: Text(ctx.l10n.setASecTokenCreatedTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Copy this token now — for your security it will never be shown again:',
-            ),
+            Text(ctx.l10n.setASecTokenCreatedDesc),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
@@ -205,17 +266,17 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.copy_rounded, size: 16),
-            label: const Text('Copy Token'),
+            label: Text(ctx.l10n.setASecCopyToken),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: created.rawToken));
               ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('Token copied to clipboard')),
+                SnackBar(content: Text(ctx.l10n.setASecTokenCopied)),
               );
             },
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Done'),
+            child: Text(ctx.l10n.setASecDone),
           ),
         ],
       ),
@@ -226,16 +287,17 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Revoke "${tokenItem.name}"?'),
-        content: const Text(
-          'Any device or script using this Personal Access Token will immediately lose access.',
-        ),
+        title: Text(ctx.l10n.setASecRevokeTokenTitle(tokenItem.name)),
+        content: Text(ctx.l10n.setASecRevokeTokenDesc),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(ctx.l10n.cancel)),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Revoke'),
+            child: Text(ctx.l10n.setASecRevoke),
           ),
         ],
       ),
@@ -247,7 +309,8 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       await _loadTokens();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Revoked token "${tokenItem.name}"')),
+          SnackBar(
+              content: Text(context.l10n.setASecTokenRevoked(tokenItem.name))),
         );
       }
     }
@@ -257,16 +320,17 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Revoke All Active Sessions?'),
-        content: const Text(
-          'This signs out all browser and mobile OAuth sessions immediately. Scoped Personal Access Tokens remain active until individually revoked.',
-        ),
+        title: Text(ctx.l10n.setASecRevokeAllTitle),
+        content: Text(ctx.l10n.setASecRevokeAllDesc),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(ctx.l10n.cancel)),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Revoke All'),
+            child: Text(ctx.l10n.setASecRevokeAll),
           ),
         ],
       ),
@@ -278,13 +342,14 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       await _loadSessions();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Revoked $count active session${count == 1 ? '' : 's'}.')),
+          SnackBar(
+              content: Text(context.l10n.setASecRevokedSessionsCount(count))),
         );
       }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to revoke sessions: $e')),
+        SnackBar(content: Text(context.l10n.setASecRevokeSessionsFailed('$e'))),
       );
     }
   }
@@ -296,21 +361,23 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tokens & Sessions'),
+        title: Text(context.l10n.setASecScreenTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh tokens and sessions',
+            tooltip: context.l10n.setASecRefreshTooltip,
             onPressed: _refreshAll,
           ),
         ],
       ),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(
+            16, 12, 16, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           // Personal Access Tokens Card
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -320,12 +387,13 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Personal Access Tokens',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        context.l10n.setASecPatsTitle,
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('New Token'),
+                        label: Text(context.l10n.setASecNewTokenButton),
                         onPressed: _showCreateTokenDialog,
                       ),
                     ],
@@ -339,32 +407,48 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                   else if (_tokensError != null)
                     Text(
                       _tokensError!,
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: scheme.error),
                     )
                   else if (_tokens.isEmpty)
                     Text(
-                      'No Personal Access Tokens created yet.',
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      context.l10n.setASecNoTokens,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     )
                   else
                     ..._tokens.map((t) {
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(
-                          t.isRevoked ? Icons.vpn_key_off_outlined : Icons.vpn_key_rounded,
+                          t.isRevoked
+                              ? Icons.vpn_key_off_outlined
+                              : Icons.vpn_key_rounded,
                           color: t.isRevoked ? scheme.outline : scheme.primary,
                         ),
-                        title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        title: Text(t.name,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
                         subtitle: Text(
-                          '${t.tokenPrefix}… · ${t.scopes.join(', ')}\nLast used: ${_formatTs(t.lastUsedAt)}',
+                          context.l10n.setASecTokenSubtitle(
+                            t.tokenPrefix,
+                            t.scopes.join(', '),
+                            _formatTs(context, t.lastUsedAt),
+                          ),
                           style: const TextStyle(fontSize: 11.5),
                         ),
                         isThreeLine: true,
                         trailing: t.isRevoked
-                            ? const Chip(label: Text('Revoked', style: TextStyle(fontSize: 11)))
+                            ? Chip(
+                                label: Text(
+                                  context.l10n.setASecRevokedChip,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                              )
                             : IconButton(
-                                icon: Icon(Icons.delete_outline_rounded, color: scheme.error),
-                                tooltip: 'Revoke token',
+                                icon: Icon(Icons.delete_outline_rounded,
+                                    color: scheme.error),
+                                tooltip: context.l10n.setASecRevokeTokenTooltip,
                                 onPressed: () => _confirmRevokeToken(t),
                               ),
                       );
@@ -377,7 +461,8 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
 
           // Active Sessions Card
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -387,13 +472,19 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Active Sessions',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        context.l10n.setASecActiveSessionsTitle,
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       OutlinedButton.icon(
-                        icon: Icon(Icons.logout_rounded, size: 16, color: scheme.error),
-                        label: Text('Revoke All', style: TextStyle(color: scheme.error)),
-                        onPressed: _loadingSessions ? null : _confirmRevokeAllSessions,
+                        icon: Icon(Icons.logout_rounded,
+                            size: 16, color: scheme.error),
+                        label: Text(
+                          context.l10n.setASecRevokeAll,
+                          style: TextStyle(color: scheme.error),
+                        ),
+                        onPressed:
+                            _loadingSessions ? null : _confirmRevokeAllSessions,
                       ),
                     ],
                   ),
@@ -406,24 +497,32 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                   else if (_sessionsError != null)
                     Text(
                       _sessionsError!,
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: scheme.error),
                     )
                   else if (_sessions.isEmpty)
                     Text(
-                      'No active refresh sessions reported.',
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      context.l10n.setASecNoSessions,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     )
                   else
                     ..._sessions.map((s) {
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.devices_rounded, color: scheme.primary),
+                        leading:
+                            Icon(Icons.devices_rounded, color: scheme.primary),
                         title: Text(
-                          s.clientId?.isNotEmpty == true ? s.clientId! : s.tokenClass,
+                          s.clientId?.isNotEmpty == true
+                              ? s.clientId!
+                              : s.tokenClass,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
-                          'Created: ${_formatTs(s.createdAt)}\nExpires: ${_formatTs(s.expiresAt)}',
+                          context.l10n.setASecSessionSubtitle(
+                            _formatTs(context, s.createdAt),
+                            _formatTs(context, s.expiresAt),
+                          ),
                           style: const TextStyle(fontSize: 11.5),
                         ),
                         isThreeLine: true,

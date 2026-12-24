@@ -1,0 +1,1909 @@
+{
+  "@@locale": "en",
+  "appTitle": "Pawsitive",
+  "navCalendar": "Calendar",
+  "navDiary": "Diary",
+  "navStats": "Stats",
+  "navHeartRate": "Heart Rate",
+  "navSettings": "Settings",
+  "navToday": "Today",
+  "settingsTitle": "Settings",
+  "settingsLanguage": "Language",
+  "settingsLanguageSystem": "System Default",
+  "settingsLanguageEn": "English",
+  "settingsLanguageFr": "Français",
+  "settingsAppearance": "Appearance",
+  "settingsTagsCategories": "Tags & Categories",
+  "settingsTagsCategoriesSubtitle": "Activities, emotions, counter & duration habits",
+  "settingsCloudSync": "Cloud Sync",
+  "settingsSecurity": "Security & App Lock",
+  "settingsReminders": "Reminders",
+  "settingsBackup": "Backup & Export",
+  "categoryTypeTags": "Tags (Chips)",
+  "categoryTypeCounter": "Numeric Counter (+/-)",
+  "categoryTypeDuration": "Time / Duration (Hours & Minutes)",
+  "defaultCategoryEmotions": "Emotions",
+  "defaultCategoryActivities": "Activities",
+  "defaultCategorySelfCare": "Self-Care",
+  "defaultCategoryMeditation": "Meditation",
+  "defaultCategoryWorkouts": "Workouts",
+  "defaultCategoryWaterIntake": "Water Intake",
+  "defaultCategoryExercise": "Exercise",
+  "defaultCategorySleep": "Sleep",
+  "save": "Save",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "edit": "Edit",
+  "close": "Close",
+  "confirm": "Confirm",
+  "entryMoodVeryBad": "Very Bad",
+  "entryMoodBad": "Bad",
+  "entryMoodNeutral": "Neutral",
+  "entryMoodGood": "Good",
+  "entryMoodVeryGood": "Very Good",
+  "entryTagsCategoriesTitle": "Tags & Categories",
+  "entryImportTemplatesTooltip": "Import Templates",
+  "entryNewCategory": "New Category",
+  "entryCategoryNameLabel": "Category Name",
+  "entryCategoryNameHint": "e.g. Symptoms, Drinks, Meditation",
+  "entryCategoryTypeLabel": "Category Type",
+  "entryUnitLabel": "Unit (e.g. glasses, km, times)",
+  "entryGoalTargetMinutesLabel": "Goal Target in minutes (optional)",
+  "entryGoalTargetLabel": "Goal Target (optional)",
+  "entryGoalTargetDurationHint": "e.g. 30",
+  "entryGoalTargetCounterHint": "e.g. 8",
+  "entryPeriodDaily": "Daily",
+  "entryPeriodWeekly": "Weekly",
+  "entryCreate": "Create",
+  "entryEditCategoryTitle": "Edit Category",
+  "entryGoalTargetMinutesEditLabel": "Goal Target in minutes (leave blank to clear)",
+  "entryGoalTargetEditLabel": "Goal Target (leave blank to clear)",
+  "entryDeleteCategoryTitle": "Delete \"{name}\"?",
+  "@entryDeleteCategoryTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDeleteCategoryBody": "This removes the category and its tag list from future logging. Existing journal entries keep their logged history.",
+  "entryNewCategoryTagTitle": "New {category} Tag",
+  "@entryNewCategoryTagTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "entryTagHint": "e.g. Walking, Reading, Chill",
+  "entryAddTag": "Add Tag",
+  "entryRenameTagTitle": "Rename Tag",
+  "entryTagNameLabel": "Tag Name",
+  "entryTemplateCategoriesTitle": "Template Categories",
+  "entryImportedCategorySnack": "Imported \"{category}\" category!",
+  "@entryImportedCategorySnack": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "entryImportButton": "Import",
+  "entryCategoryBadgeTags": "TAGS",
+  "entryCategoryBadgeCounter": "COUNTER",
+  "entryCategoryBadgeDuration": "DURATION",
+  "entryUnitBadge": "Unit: {unit}",
+  "@entryUnitBadge": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "entryGoalBadge": "Goal: {value}{unitSuffix}/{period}",
+  "@entryGoalBadge": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "unitSuffix": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "entryGoalPeriodDayShort": "day",
+  "entryGoalPeriodWeekShort": "wk",
+  "entryMinuteShort": "m",
+  "entryHourShort": "h",
+  "entryMoveUpTooltip": "Move Up",
+  "entryMoveDownTooltip": "Move Down",
+  "entryAddTagTooltip": "Add tag",
+  "entryCategoryOptionsTooltip": "Category options",
+  "entryEditCategoryMenu": "Edit category",
+  "entryDeleteCategoryMenu": "Delete category",
+  "entryNoTagsYet": "No tags yet. Tap + to add one.",
+  "entryCounterDescription": "Numeric counter (unit: {unit}). Shown as [- count +] on daily logs.",
+  "@entryCounterDescription": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDefaultUnitCount": "count",
+  "entryDurationDescription": "Duration tracker (unit: {unit}). Logs time spent on daily logs.",
+  "@entryDurationDescription": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDefaultUnitMin": "min",
+  "entrySpeechUnavailable": "Speech recognition unavailable or microphone permission denied.",
+  "entrySelectMoodBeforeSaving": "Please select at least one mood for today before saving.",
+  "entryDeleteEntryTitle": "Delete Entry?",
+  "entryDeleteEntryBody": "Are you sure you want to delete the entry for {date}? This action cannot be undone.",
+  "@entryDeleteEntryBody": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "entryCustomTimeTitle": "Custom Time: {category}",
+  "@entryCustomTimeTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "entryHoursLabel": "Hours",
+  "entryMinutesLabel": "Minutes",
+  "entrySetButton": "Set",
+  "entryPreviousDayTooltip": "Previous Day",
+  "entryNextDayTooltip": "Next Day",
+  "entryEditEntryTooltip": "Edit Entry",
+  "entryDoneEditingTooltip": "Done Editing",
+  "entryDeleteEntryTooltip": "Delete Entry",
+  "entrySaveEntryTooltip": "Save Entry",
+  "entryCheckInsCount": "{count, plural, =1{1 check-in} other{{count} check-ins}}",
+  "@entryCheckInsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryHabitsTitle": "Habits",
+  "entryNotesTitle": "Notes",
+  "entryResetButton": "Reset",
+  "entryNoCategoriesTitle": "No categories set up yet",
+  "entryNoCategoriesSubtitle": "Go to Settings > Tags & Categories to import minimal templates or create your own custom categories.",
+  "entryListening": "Listening...",
+  "entryDictate": "Dictate",
+  "entryWrite": "Write",
+  "entryPreview": "Preview",
+  "entryNoNotesPreview": "No notes entered yet. Tap Write above to add Markdown notes.",
+  "entryNotesHint": "Add reflections or details...\nUse the toolbar above for formatting!",
+  "entryWeeklyGoal": "Weekly Goal",
+  "entryDailyGoal": "Daily Goal",
+  "entryHealthSleep": "Sleep",
+  "entryHealthDeepPrefix": "D",
+  "entryHealthRemPrefix": "R",
+  "entryHealthSteps": "Steps",
+  "entryHealthActive": "Active",
+  "entryHealthRestingHr": "Resting HR",
+  "entryHealthHrvRmssd": "HRV RMSSD",
+  "entryHealthSummaryTitle": "Health Summary",
+  "entryNoTagsSelected": "No tags selected. Tap + to pick.",
+  "entryKcalUnit": "kcal",
+  "entryBpmUnit": "bpm",
+  "entryMsUnit": "ms",
+  "entryImportFileTooLarge": "Selected backup file is too large (maximum allowed size is 25 MB).",
+  "entryImportCompleteTitle": "Import Complete",
+  "entryImportSuccessCount": "{count, plural, =1{Successfully imported 1 entry!} other{Successfully imported {count} entries!}}",
+  "@entryImportSuccessCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryOkButton": "OK",
+  "entryImportDataTitle": "Import data",
+  "entryImportFailedTitle": "Import Failed",
+  "entryBackToSettings": "Back to Settings",
+  "entryReadingFile": "Reading file...",
+  "entryFinished": "Finished!",
+  "entryImportingData": "Importing data",
+  "entryTodayLabel": "today",
+  "entryHasNotesLabel": "has notes",
+  "entryNotLoggedLabel": "not logged",
+  "entryDayCellLoggedSemantics": "{date}{todayPart}, mood {mood} ({scores}){notesPart}",
+  "@entryDayCellLoggedSemantics": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "todayPart": {
+        "type": "String"
+      },
+      "mood": {
+        "type": "String"
+      },
+      "scores": {
+        "type": "String"
+      },
+      "notesPart": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDayCellEmptySemantics": "{date}{todayPart}, not logged",
+  "@entryDayCellEmptySemantics": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "todayPart": {
+        "type": "String"
+      }
+    }
+  },
+  "entryMoodEvolutionSemantics": "Mood evolution timeline: {items}",
+  "@entryMoodEvolutionSemantics": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "entryMoodEvolutionItem": "{mood} ({score} of 5)",
+  "@entryMoodEvolutionItem": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "entryReleaseToLog": "Release to log: {mood}",
+  "@entryReleaseToLog": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      }
+    }
+  },
+  "entryTapOrDragMood": "Tap or drag to log your first mood",
+  "entryTimeLabel": "Time",
+  "entryLowerMoodTooltip": "Lower mood",
+  "entryHigherMoodTooltip": "Higher mood",
+  "entryRemoveCheckInTooltip": "Remove check-in",
+  "entryMarkdownBoldTooltip": "Bold (**text**)",
+  "entryMarkdownBoldPlaceholder": "bold",
+  "entryMarkdownItalicTooltip": "Italic (*text*)",
+  "entryMarkdownItalicPlaceholder": "italic",
+  "entryMarkdownStrikeTooltip": "Strikethrough (~~text~~)",
+  "entryMarkdownStrikePlaceholder": "strikethrough",
+  "entryMarkdownBulletTooltip": "Bullet List (- item)",
+  "entryMarkdownNumberedTooltip": "Numbered List (1. item)",
+  "entryPreviousMonthTooltip": "Previous Month",
+  "entryNextMonthTooltip": "Next Month",
+  "entryMonthLoggedCount": "{logged}/{total} logged",
+  "@entryMonthLoggedCount": {
+    "placeholders": {
+      "logged": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "entryAddMoodCheckIn": "Add Mood Check-In",
+  "entryHowAreYouFeeling": "How are you feeling?",
+  "entryFullEditor": "Full Editor",
+  "entryLogMoodSemantics": "Log mood {mood}, {value} out of 5",
+  "@entryLogMoodSemantics": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      },
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "entryQuickNoteHint": "Optional quick note (then tap a mood above)...",
+  "entryOnThisDayTitle": "On This Day",
+  "entryMemoriesCount": "{count, plural, =1{1 memory from a previous year} other{{count} memories from previous years}}",
+  "@entryMemoriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryYearsAgo": "{years, plural, =1{1 year ago} other{{years} years ago}}",
+  "@entryYearsAgo": {
+    "placeholders": {
+      "years": {
+        "type": "int"
+      }
+    }
+  },
+  "entrySelectingBackupFile": "Selecting backup file...",
+  "entryImportError": "Import error: {error}",
+  "@entryImportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "entryLoadingStarterTemplates": "Loading starter templates...",
+  "entryLoadedStarterTags": "{count, plural, =1{Loaded 1 starter tag & category!} other{Loaded {count} starter tags & categories!}}",
+  "@entryLoadedStarterTags": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryErrorLoadingTemplates": "Error loading templates: {error}",
+  "@entryErrorLoadingTemplates": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "entryWelcomeTitle": "Welcome to Pawsitive",
+  "entryOnboardingSubtitle": "How would you like to set up your tracker?",
+  "entryProcessing": "Processing...",
+  "entryImportBackupTitle": "Import Backup File",
+  "entryImportBackupSubtitle": "Restore a JSON backup from other apps or previous history.",
+  "entryLoadStarterTitle": "Load Starter Templates",
+  "entryLoadStarterSubtitle": "Start with minimal emotions, daily routines & self-care tags.",
+  "entryStartBlankTitle": "Start Blank",
+  "entryStartBlankSubtitle": "Clean slate. Create custom categories and tags on the fly.",
+  "entryFailedAddPhoto": "Failed to add photo: {error}",
+  "@entryFailedAddPhoto": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "entryAddMemoryPhoto": "Add Memory Photo",
+  "entryTakePhotoCamera": "Take Photo (Camera)",
+  "entryChooseFromGallery": "Choose from Gallery",
+  "entryPhotosMemoriesTitle": "Photos & Memories",
+  "entryAddUpTo4Photos": "Add up to 4 photos to this day",
+  "entryDeletePhotoTooltip": "Delete Photo",
+  "entryAddButton": "Add",
+  "entryAddNewTagTooltip": "Add new tag",
+  "entryDoneButton": "Done",
+  "entrySearchTagsHint": "Search {count} tags...",
+  "@entrySearchTagsHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryNoTagsMatching": "No tags matching \"{query}\".\nTap + to create it!",
+  "@entryNoTagsMatching": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "entryNoTagsCreatedYet": "No tags created yet.\nTap + to add one!",
+  "entryMicUnavailable": "Microphone permission or recording unavailable on this device.",
+  "entryAudioPlayError": "Unable to play audio memo (unlock E2EE vault or check connection).",
+  "entryMemoTranscriptTitle": "Memo Transcript",
+  "entryMemoTranscriptHint": "Add a short note or transcript...",
+  "entryVoiceMemosTitle": "Voice Memos",
+  "entryStopWithDuration": "Stop ({duration})",
+  "@entryStopWithDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "entryRecordButton": "Record",
+  "entryRecordingMemo": "Recording audio memo...",
+  "entryNoVoiceMemos": "No voice memos yet. Tap Record to capture a quick reflection.",
+  "entryStopPlaybackTooltip": "Stop playback",
+  "entryPlayMemoTooltip": "Play memo",
+  "entryAudioMemoWithDuration": "Audio memo · {duration}",
+  "@entryAudioMemoWithDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "entryEditTranscriptTooltip": "Edit transcript",
+  "entryDeleteMemoTooltip": "Delete memo",
+  "setAAppLockTitle": "Pawsitive is Locked",
+  "setAAppLockSubtitle": "Biometric security is enabled to keep your personal journal and memories safe.",
+  "setAAppLockUnlockButton": "Unlock Now",
+  "setAPaletteCreateTitle": "Create Custom Palette",
+  "setAPaletteNameLabel": "Palette Name",
+  "setAPaletteNameHint": "e.g. Dreamy Twilight, Matcha Glow",
+  "setAPaletteSelectMood": "Select a mood to change its color:",
+  "setAPaletteLivePreview": "Live Preview",
+  "setAPalettePickColor": "Pick color for {mood} (#{index}):",
+  "@setAPalettePickColor": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      },
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "setAPaletteSaveButton": "Save Palette",
+  "setAMoodVeryBad": "Very Bad",
+  "setAMoodBad": "Bad",
+  "setAMoodNeutral": "Neutral",
+  "setAMoodGood": "Good",
+  "setAMoodVeryGood": "Very Good",
+  "setAMoodShortVeryBad": "Bad",
+  "setAMoodShortBad": "Bad",
+  "setAMoodShortNeutral": "Neutral",
+  "setAMoodShortGood": "Good",
+  "setAMoodShortVeryGood": "Good",
+  "setAE2eeEnableTitle": "Enable E2EE Vault",
+  "setAE2eeEnableDesc": "Choose a strong passphrase (minimum 8 characters). Save this passphrase securely — the server cannot recover your journal without it or your recovery kit.",
+  "setAE2eePassphraseLabel": "Passphrase",
+  "setAE2eeConfirmPassphraseLabel": "Confirm Passphrase",
+  "setAE2eePassphraseTooShort": "Passphrase must be at least 8 characters",
+  "setAE2eePassphraseMismatch": "Passphrases do not match",
+  "setAE2eeCreatedSynced": "E2EE Vault created and synced!",
+  "setAE2eeEnableFailed": "Failed to enable vault: {error}",
+  "@setAE2eeEnableFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setAE2eeEnableButton": "Enable",
+  "setAE2eeUnlockTitle": "Unlock E2EE Vault",
+  "setAE2eeUnlockDesc": "Enter your vault passphrase to unlock your journal on this device:",
+  "setAE2eeUnlockedSyncing": "Vault unlocked! Synchronizing...",
+  "setAE2eeUnlockFailed": "Incorrect passphrase or unable to reach server",
+  "setAE2eeUnlockButton": "Unlock",
+  "setAE2eeLinkTitle": "Link Vault with Recovery Kit",
+  "setAE2eeLinkDesc": "Paste your Recovery Kit JSON downloaded from the Web Dashboard or another device, and enter the vault passphrase:",
+  "setAE2eeRecoveryKitJsonLabel": "Recovery Kit JSON",
+  "setAE2eeLinkedSyncing": "Vault linked and unlocked! Syncing...",
+  "setAE2eeLinkFailed": "Failed to unlock with provided kit/passphrase",
+  "setAE2eeLinkButton": "Link & Unlock",
+  "setAE2eeRecoveryKitTitle": "Recovery Kit",
+  "setAE2eeRecoveryKitDesc": "Save this JSON snippet in a password manager or secure notes:",
+  "setAE2eeCopyJson": "Copy JSON",
+  "setAE2eeRecoveryKitCopied": "Recovery kit copied to clipboard",
+  "setAE2eeRecoveryKitLoadFailed": "Unable to load recovery kit from server",
+  "setAE2eeScreenTitle": "End-to-End Encryption",
+  "setAE2eeStatusUnlockedTitle": "Vault Unlocked & Active",
+  "setAE2eeStatusLockedTitle": "Vault Locked",
+  "setAE2eeStatusInactiveTitle": "Vault Inactive",
+  "setAE2eeStatusUnlockedDesc": "Zero-knowledge encryption (AES-256-GCM). Your journal notes, moods, photos, tags, categories, and reminders are encrypted on-device before syncing.",
+  "setAE2eeStatusLockedDesc": "An E2EE vault exists on the server for your account, but is locked on this phone. Unlock with your passphrase to resume cloud sync.",
+  "setAE2eeStatusInactiveDesc": "End-to-End Encryption is not enabled yet. Enable it to wrap all synced journal data with a passphrase only you know.",
+  "setAE2eeBadgeActive": "AES-256-GCM Active",
+  "setAE2eeBadgeLocked": "Requires Passphrase / Kit",
+  "setAE2eeBadgePlaintext": "Plaintext Sync",
+  "setAE2eeLinkExistingButton": "Link Existing Vault",
+  "setAE2eeUnlockVaultButton": "Unlock Vault",
+  "setAE2eeUnlockWithKitButton": "Unlock with Recovery Kit",
+  "setAE2eeExportKitButton": "Export / View Recovery Kit",
+  "setAE2eeLockDeviceButton": "Lock Vault on this Device",
+  "setAE2eeLockedSnackbar": "Vault locked on this device.",
+  "setASyncStatusReady": "Ready",
+  "setASyncStatusFull": "Running full sync...",
+  "setASyncStatusDelta": "Syncing delta...",
+  "setASyncStatusComplete": "Sync complete",
+  "setASyncStatusFailed": "Sync failed",
+  "setASyncStatusError": "Sync error — check connection and settings",
+  "setASyncInvalidUrl": "Server URL must start with https:// (or http:// for local LAN).",
+  "setASyncHttpsEnforced": "HTTPS is enforced by default. Enable \"Allow insecure HTTP (LAN)\" below to connect over cleartext http://.",
+  "setASyncCredentialsSaved": "Cloud Sync credentials saved",
+  "setASyncEnterUrlFirst": "Please enter your Server URL first.",
+  "setASyncEnterTokenFirst": "Please enter your Auth Token / API Key.",
+  "setASyncFullComplete": "Full sync complete! All entries and settings synchronized.",
+  "setASyncDeltaComplete": "Sync successful! Entries updated.",
+  "setASyncEnterUrlBeforeOAuth": "Enter your Server URL before starting OAuth sign-in.",
+  "setASyncOAuthTitle": "OAuth2 PKCE Sign-In",
+  "setASyncIdentityProvider": "Identity Provider",
+  "setASyncLaunchBrowser": "Launch Browser Sign-In",
+  "setASyncOAuthPasteDesc": "Complete sign-in in your browser, then paste the callback URL or authorization code below:",
+  "setASyncCallbackLabel": "Callback URL or Code",
+  "setASyncOAuthSuccess": "Signed in via OAuth2 PKCE!",
+  "setASyncOAuthFailed": "Code exchange failed. Check code and try again.",
+  "setASyncCompleteSignIn": "Complete Sign-In",
+  "setASyncQuickLoginTitle": "QR / Quick-Login Payload",
+  "setASyncQuickLoginDesc": "Scan a Pawsitive Quick-Login QR code or paste its pawsitive://login URI or JSON payload below:",
+  "setASyncQuickLoginLabel": "Quick-Login URI or JSON",
+  "setASyncQuickLoginInvalid": "Unrecognized QR / quick-login payload.",
+  "setASyncQuickLoginInsecure": "Payload uses cleartext http://. Enable \"Allow insecure HTTP (LAN)\" first.",
+  "setASyncApply": "Apply",
+  "setASyncNeverSynced": "Never synced",
+  "setASyncConnectedServer": "Connected · Server v{version}",
+  "@setASyncConnectedServer": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setASyncLocalOffline": "Local / Offline",
+  "setASyncLastSync": "Last sync: {time}",
+  "@setASyncLastSync": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setASyncTestHealthTooltip": "Test server health",
+  "setASyncCleartextWarning": "Cleartext HTTP / WS detected. Tokens and metadata are only protected by TLS when using https://. Only use http:// on a trusted private LAN.",
+  "setASyncInsecureOptInInfo": "Insecure HTTP / WS opt-in is enabled for private LAN servers. Prefer https:// whenever available.",
+  "setASyncServerConfig": "Server Configuration",
+  "setASyncServerUrlLabel": "Server URL",
+  "setASyncPatLabel": "Personal Access Token (paw_pat_...)",
+  "setASyncAllowInsecureTitle": "Allow insecure HTTP / WS (LAN only)",
+  "setASyncAllowInsecureSubtitle": "Required only for self-hosted local network servers without TLS",
+  "setASyncNowButton": "Sync Now",
+  "setASyncForceFullButton": "Force Full Re-Sync",
+  "setASyncQrQuickLoginButton": "QR Quick-Login",
+  "setASyncPatsSessionsTitle": "PATs & Active Sessions",
+  "setASyncPatsSessionsSubtitle": "Create/revoke scoped API tokens and sign out other sessions",
+  "setASecNever": "Never",
+  "setASecNewPatTitle": "New Personal Access Token",
+  "setASecTokenLabel": "Token Label",
+  "setASecTokenHint": "e.g. Pixel 9 Sync or Backup Script",
+  "setASecPermissionsScopes": "Permissions (Scopes)",
+  "setAScopeDiarySyncLabel": "Diary Sync",
+  "setAScopeDiarySyncDesc": "Full two-way sync for entries, photos, tags, settings & E2EE slots",
+  "setAScopeDiaryReadLabel": "Diary Read-Only",
+  "setAScopeDiaryReadDesc": "Read-only access to entries, tags, photos & E2EE slots",
+  "setAScopeTelemetryWriteLabel": "Telemetry Write",
+  "setAScopeTelemetryWriteDesc": "Ingest live wearable heart rate & sensor telemetry",
+  "setAScopeTelemetryReadLabel": "Telemetry Read",
+  "setAScopeTelemetryReadDesc": "Read live & historical heart rate data",
+  "setAScopeBackupExportLabel": "Backup Export",
+  "setAScopeBackupExportDesc": "Export encrypted account backup snapshots",
+  "setAScopeFullAccessLabel": "Full Access (*)",
+  "setAScopeFullAccessDesc": "Full administrative account access including token management",
+  "setASecExpiration": "Expiration",
+  "setASecExpiry30Days": "30 days",
+  "setASecExpiry90Days": "90 days",
+  "setASecExpiry1Year": "1 year",
+  "setASecExpiryNever": "Never expires",
+  "setASecEnterLabelAndScope": "Enter a label and choose at least one scope.",
+  "setASecTokenCreateFailed": "Token creation failed: {error}",
+  "@setASecTokenCreateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecCreate": "Create",
+  "setASecTokenCreatedTitle": "Token Created",
+  "setASecTokenCreatedDesc": "Copy this token now — for your security it will never be shown again:",
+  "setASecCopyToken": "Copy Token",
+  "setASecTokenCopied": "Token copied to clipboard",
+  "setASecDone": "Done",
+  "setASecRevokeTokenTitle": "Revoke \"{name}\"?",
+  "@setASecRevokeTokenTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecRevokeTokenDesc": "Any device or script using this Personal Access Token will immediately lose access.",
+  "setASecRevoke": "Revoke",
+  "setASecTokenRevoked": "Revoked token \"{name}\"",
+  "@setASecTokenRevoked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecRevokeAllTitle": "Revoke All Active Sessions?",
+  "setASecRevokeAllDesc": "This signs out all browser and mobile OAuth sessions immediately. Scoped Personal Access Tokens remain active until individually revoked.",
+  "setASecRevokeAll": "Revoke All",
+  "setASecRevokedSessionsCount": "{count, plural, =1{Revoked 1 active session.} other{Revoked {count} active sessions.}}",
+  "@setASecRevokedSessionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "setASecRevokeSessionsFailed": "Failed to revoke sessions: {error}",
+  "@setASecRevokeSessionsFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecScreenTitle": "Tokens & Sessions",
+  "setASecRefreshTooltip": "Refresh tokens and sessions",
+  "setASecPatsTitle": "Personal Access Tokens",
+  "setASecNewTokenButton": "New Token",
+  "setASecNoTokens": "No Personal Access Tokens created yet.",
+  "setASecTokenSubtitle": "{prefix}… · {scopes}\nLast used: {lastUsed}",
+  "@setASecTokenSubtitle": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      },
+      "scopes": {
+        "type": "String"
+      },
+      "lastUsed": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecRevokedChip": "Revoked",
+  "setASecRevokeTokenTooltip": "Revoke token",
+  "setASecActiveSessionsTitle": "Active Sessions",
+  "setASecNoSessions": "No active refresh sessions reported.",
+  "setASecSessionSubtitle": "Created: {created}\nExpires: {expires}",
+  "@setASecSessionSubtitle": {
+    "placeholders": {
+      "created": {
+        "type": "String"
+      },
+      "expires": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupExportedTitle": "Backup Exported",
+  "setABackupSavedSize": "Your Pawsitive backup file has been saved ({sizeKb} KB):",
+  "@setABackupSavedSize": {
+    "placeholders": {
+      "sizeKb": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupShareHint": "You can share this backup or save a copy to your device storage.",
+  "setABackupShare": "Share",
+  "setABackupShareUnavailable": "Share sheet unavailable; copy file path instead",
+  "setABackupCopyPath": "Copy Path",
+  "setABackupPathCopied": "File path copied to clipboard",
+  "setABackupOk": "OK",
+  "setABackupSavedV2": "Full V2 backup saved to chosen location!",
+  "setABackupSavedV1": "Legacy V1 JSON backup saved!",
+  "setABackupExportError": "Export error: {error}",
+  "@setABackupExportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupTitle": "Backup & Restore",
+  "setABackupPortableTitle": "Portable JSON Backups",
+  "setABackupPortableDesc": "Import or export your complete journal, moods, tags, habits, and categories as standard JSON files.",
+  "setABackupImportButton": "Pick & Import Backup File",
+  "setABackupImportError": "Import error: {error}",
+  "@setABackupImportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupExportV2Button": "Export Full Backup (V2)",
+  "setABackupExportV1Button": "Export Standard JSON (Legacy V1)",
+  "setABackupSetupWizardTitle": "Initial Setup Wizard",
+  "setABackupSetupWizardSubtitle": "Re-import starter categories and mood templates",
+  "setAAppearanceDeletePaletteTitle": "Delete \"{name}\"?",
+  "@setAAppearanceDeletePaletteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setAAppearanceDeletePaletteDesc": "Are you sure you want to delete this custom palette?",
+  "setAAppearanceThemeMode": "Theme Mode",
+  "setAAppearanceThemeSystem": "System default",
+  "setAAppearanceThemeSystemDesc": "Follow device settings",
+  "setAAppearanceThemeLight": "Light",
+  "setAAppearanceThemeLightDesc": "Clean bright layout",
+  "setAAppearanceThemeDark": "Dark",
+  "setAAppearanceThemeDarkDesc": "Material dark theme",
+  "setAAppearanceThemeAmoled": "AMOLED",
+  "setAAppearanceThemeAmoledDesc": "Pure black (#000000) for OLED battery saving",
+  "setAAppearancePalettesTitle": "Mood Color Palettes",
+  "setAAppearanceNewPalette": "New Palette",
+  "setAAppearanceCustomPalettes": "Your Custom Palettes",
+  "setAAppearanceBuiltinPalettes": "Built-in Palettes",
+  "setAAppearanceDeletePaletteTooltip": "Delete custom palette",
+  "setBBiometricsUnavailable": "Biometrics unavailable on this device.",
+  "setBAuthReasonEnable": "Authenticate to enable Pawsitive app lock",
+  "setBAuthFailedNotEnabled": "Authentication failed. App lock was not enabled.",
+  "setBAuthReasonDisable": "Authenticate to disable Pawsitive app lock",
+  "setBAuthFailedRemainsEnabled": "Authentication failed. App lock remains enabled.",
+  "setBLockEnabled": "Biometric App Lock enabled",
+  "setBLockDisabled": "Biometric App Lock disabled",
+  "setBPrivacyEnabledIos": "App Switcher privacy screen enabled",
+  "setBScreenshotsBlocked": "Screenshots & Recents preview blocked",
+  "setBPrivacyDisabledIos": "App Switcher privacy screen disabled",
+  "setBScreenshotsAllowed": "Screenshots & Recents preview allowed",
+  "setBHealthInstallUpdate": "Please install or update Health Connect from the Play Store",
+  "setBHealthNotAvailable": "{platform} is not available on this device",
+  "@setBHealthNotAvailable": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBHealthPermissionsDenied": "{platform} permissions were not granted",
+  "@setBHealthPermissionsDenied": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBHealthAutoImportDisabled": "{platform} auto-import disabled",
+  "@setBHealthAutoImportDisabled": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBHealthImported": "Imported {daysWithData}d from {platform} ({entriesUpdated} updated)",
+  "@setBHealthImported": {
+    "placeholders": {
+      "daysWithData": {
+        "type": "int"
+      },
+      "platform": {
+        "type": "String"
+      },
+      "entriesUpdated": {
+        "type": "int"
+      }
+    }
+  },
+  "setBHealthNoRecords": "No {platform} records found in last {days} days",
+  "@setBHealthNoRecords": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "setBHealthReadFailed": "Failed to read {platform} data",
+  "@setBHealthReadFailed": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBImportHistoryTitle": "Import health history",
+  "setBLast7Days": "Last 7 days",
+  "setBLast30Days": "Last 30 days",
+  "setBLast30DaysHint": "Recommended for first sync",
+  "setBLast90Days": "Last 90 days",
+  "setBLast90DaysHint": "Backfill 3 months of sleep, steps & HR",
+  "setBHealthUpdateRequired": "Health Connect app update required",
+  "setBHealthDescIos": "Apple Health syncs steps, sleep & heart rate on iPhone",
+  "setBHealthDescAndroid": "Health Connect is not installed on this Android device",
+  "setBHealthOptIn": "Opt in to import sleep, steps & resting heart rate",
+  "setBHealthReady": "Enabled · Tap Sync now to import",
+  "setBHealthLastImport": "Last import {dateTime}",
+  "@setBHealthLastImport": {
+    "placeholders": {
+      "dateTime": {
+        "type": "String"
+      }
+    }
+  },
+  "setBThemeSystem": "System",
+  "setBThemeLight": "Light",
+  "setBThemeDark": "Dark",
+  "setBThemeAmoled": "AMOLED",
+  "setBNotConfigured": "Not configured",
+  "setBConfiguredNeverSynced": "Configured · Never synced",
+  "setBSyncedAt": "Synced {dateTime}",
+  "@setBSyncedAt": {
+    "placeholders": {
+      "dateTime": {
+        "type": "String"
+      }
+    }
+  },
+  "setBPersonalization": "Personalization",
+  "setBDailyReminders": "Daily Reminders",
+  "setBActiveReminders": "{count, plural, =1{1 active reminder} other{{count} active reminders}}",
+  "@setBActiveReminders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "setBOff": "Off",
+  "setBSyncSecurity": "Sync & Security",
+  "setBVaultUnlocked": "Unlocked",
+  "setBVaultLocked": "Locked · Tap to unlock",
+  "setBVaultOff": "Off · Tap to encrypt sync",
+  "setBE2ee": "End-to-End Encryption",
+  "setBTokensSessions": "Tokens & Sessions",
+  "setBTokensSessionsSubtitle": "API keys, OAuth2 apps, active devices",
+  "setBBiometricLock": "Biometric App Lock",
+  "setBBiometricLockSubtitle": "Require fingerprint or Face ID on launch",
+  "setBPrivacyScreen": "App Switcher Privacy Screen",
+  "setBBlockScreenshots": "Block Screenshots",
+  "setBPrivacyScreenSubtitleIos": "Hide journal content in iOS app switcher",
+  "setBBlockScreenshotsSubtitle": "Hide sensitive entries in Recents & screenshots",
+  "setBData": "Data",
+  "setBImportHealthData": "Import health data",
+  "setBImportHealthDataSubtitle": "Tap to choose 7, 30, or 90 days",
+  "setBSyncNow": "Sync now",
+  "setBBackupRestore": "Backup & Restore",
+  "setBBackupRestoreSubtitle": "Export encrypted or plaintext JSON archives",
+  "setBCheckingServer": "Checking server...",
+  "setBOfflineMode": "Offline / Standalone Mode",
+  "setBServerMatched": "Server v{version} · Matched",
+  "@setBServerMatched": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setBServerCompatible": "Server v{version} · Compatible",
+  "@setBServerCompatible": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setBServerMismatched": "Server v{version} · Update App",
+  "@setBServerMismatched": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setBAppVersion": "App v{version} ({build})",
+  "@setBAppVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "setBProtocol": "Protocol v{protocol}",
+  "@setBProtocol": {
+    "placeholders": {
+      "protocol": {
+        "type": "String"
+      }
+    }
+  },
+  "setBDaysDaily": "Daily",
+  "setBDaysWeekdays": "Weekdays",
+  "setBDaysWeekends": "Weekends",
+  "setBWeekdayMon": "Mon",
+  "setBWeekdayTue": "Tue",
+  "setBWeekdayWed": "Wed",
+  "setBWeekdayThu": "Thu",
+  "setBWeekdayFri": "Fri",
+  "setBWeekdaySat": "Sat",
+  "setBWeekdaySun": "Sun",
+  "setBWeekdayInitialMon": "M",
+  "setBWeekdayInitialTue": "T",
+  "setBWeekdayInitialWed": "W",
+  "setBWeekdayInitialThu": "T",
+  "setBWeekdayInitialFri": "F",
+  "setBWeekdayInitialSat": "S",
+  "setBWeekdayInitialSun": "S",
+  "setBExactAlarmsEnabled": "Exact alarms enabled — reminders will arrive right on time.",
+  "setBReminderSetFor": "Reminder set for {time}",
+  "@setBReminderSetFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setBReminderDisabled": "Reminder disabled",
+  "setBDeleteReminderTitle": "Delete Reminder?",
+  "setBDeleteReminderConfirm": "Delete reminder for {time}?",
+  "@setBDeleteReminderConfirm": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setBReminderDeleted": "Reminder deleted",
+  "setBReminderCreatedFor": "Reminder created for {time}",
+  "@setBReminderCreatedFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setBReminderUpdated": "Reminder updated",
+  "setBSendTestNotification": "Send Test Notification",
+  "setBTestNotificationSent": "Test notification sent! Check your notification shade.",
+  "setBAddReminder": "Add Reminder",
+  "setBNoActiveReminders": "No active reminders",
+  "setBRemindersInfoBody": "Reminders help keep your daily tracking streak alive. Tapping a reminder opens that exact day in Edit Mode — even after midnight.",
+  "setBPreventDelayedReminders": "Prevent delayed reminders",
+  "setBExactAlarmsDesc": "Allow exact alarms so Android delivers reminders on time instead of batching them in Doze mode.",
+  "setBEnable": "Enable",
+  "setBStreakNudgeTitle": "Evening Streak-at-Risk Nudge",
+  "setBStreakNudgeSubtitle": "Gentle 9:30 PM reminder if your active streak has no check-in yet",
+  "setBNoRemindersConfigured": "No reminders configured",
+  "setBNoRemindersHint": "Tap \"Add Reminder\" below to schedule your first reminder.",
+  "setBSmartSkip": "Smart Skip",
+  "setBReminderDefaultMsg": "How was your day today?",
+  "setBReminderPreset2": "Time to log your mood!",
+  "setBReminderPreset3": "Take a moment to reflect on your day ✨",
+  "setBReminderPreset4": "How are you feeling right now?",
+  "setBEditDailyReminder": "Edit Daily Reminder",
+  "setBNewDailyReminder": "New Daily Reminder",
+  "setBReminderTime": "Reminder Time",
+  "setBChange": "Change",
+  "setBRepeatDays": "Repeat Days",
+  "setBSkipIfLoggedTitle": "Skip if already logged today",
+  "setBSkipIfLoggedSubtitle": "Auto-dismisses today's reminder once you log a mood",
+  "setBNotificationMessage": "Notification Message",
+  "setBSaveChanges": "Save Changes",
+  "setBAuthReasonAccess": "Authenticate to access Pawsitive",
+  "setBCloudSyncComplete": "Cloud sync complete: Entries updated",
+  "setBLoggedMoodToday": "Logged {moodLabel} ({score}/5) for today",
+  "@setBLoggedMoodToday": {
+    "placeholders": {
+      "moodLabel": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "setBMoodVeryBad": "Very Bad",
+  "setBMoodBad": "Bad",
+  "setBMoodNeutral": "Neutral",
+  "setBMoodGood": "Good",
+  "setBMoodVeryGood": "Very Good",
+  "setBSyncStatusSyncing": "Syncing",
+  "setBSyncStatusSynced": "Synced",
+  "setBSyncStatusOffline": "Offline",
+  "setBSyncStatusRetry": "Retry",
+  "setBSyncStatusSemantics": "Sync status: {label}. Tap to sync now.",
+  "@setBSyncStatusSemantics": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "setBMonthView": "Month View",
+  "setBJumpToToday": "Jump to Today",
+  "setBSwitchToContinuous": "Switch to Continuous Calendar",
+  "setBSwitchToSingleMonth": "Switch to Single Month",
+  "setBReload": "Reload",
+  "setBDiaryTitle": "Diary & History",
+  "setBHideFilters": "Hide filters",
+  "setBFilterEntries": "Filter entries",
+  "setBSearchDiaryHint": "Search notes, tags, emotions, dates...",
+  "setBClearSearch": "Clear search",
+  "setBClear": "Clear",
+  "setBTags": "Tags",
+  "setBShowingEntries": "Showing {filtered} of {total} entries",
+  "@setBShowingEntries": {
+    "placeholders": {
+      "filtered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "setBNoDiaryMatchFilters": "No diary entries match your current filters.",
+  "setBNoDiaryEntries": "No diary entries logged yet.",
+  "setBClearFilters": "Clear Filters",
+  "statScreenTitle": "Statistics",
+  "statExportAnalyticsTooltip": "Export analytics",
+  "statExportCsv": "Export Analytics (CSV)",
+  "statExportJson": "Export Analytics (JSON)",
+  "statRefreshBiometricsTooltip": "Refresh biometrics",
+  "statExportSaved": "Saved {fileName}",
+  "@statExportSaved": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "statExportShareTitle": "Export Pawsitive Analytics",
+  "statExported": "Exported {fileName}",
+  "@statExported": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "statExportSavedLocal": "Saved analytics to exports/{fileName}",
+  "@statExportSavedLocal": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "statExportFailed": "Export failed: {error}",
+  "@statExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statEmptyTitle": "Log some days to unlock insights!",
+  "statEmptySubtitle": "Your mood trajectory, tag drivers, habit correlations, and heart rate stats will appear here.",
+  "statRange30d": "30D",
+  "statRange90d": "90D",
+  "statRange1y": "1Y",
+  "statRangeAll": "All",
+  "statTabOverview": "Overview",
+  "statTabDrivers": "Drivers",
+  "statTabHabitsHr": "Habits & HR",
+  "statCrossFilterActive": "Cross-filter active · {count} matching days",
+  "@statCrossFilterActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCrossFilterPrompt": "Cross-filter by tag or emotion",
+  "statClear": "Clear",
+  "statReset": "Reset",
+  "statEmptyFilterNotice": "No logged days match the active cross-filter in {range}.",
+  "@statEmptyFilterNotice": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "statAverageMood": "Average Mood",
+  "statVsPriorRange": "{delta} vs prior {range}",
+  "@statVsPriorRange": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "statLoggedDaysCount": "{count} logged days",
+  "@statLoggedDaysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCurrentStreak": "Current Streak",
+  "statBestStreak": "Best streak: {days}d",
+  "@statBestStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statDayUnit": "d",
+  "statConsistency": "Consistency",
+  "statOfSpanDays": "{logged} of {total} days",
+  "@statOfSpanDays": {
+    "placeholders": {
+      "logged": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "statVolatility": "Volatility",
+  "statIntraDaySpread": "Intra-day spread {spread}",
+  "@statIntraDaySpread": {
+    "placeholders": {
+      "spread": {
+        "type": "String"
+      }
+    }
+  },
+  "statLowerSteadier": "Lower = steadier",
+  "statTrajectoryTitle": "Mood Trajectory & 7d MA",
+  "statTrajectorySubtitle": "Touch or drag to inspect exact days",
+  "statLegend7dMa": "7d MA",
+  "statTrajectoryEmpty": "Log at least 2 days in this window to view trajectory.",
+  "statWeekdayRhythmTitle": "Weekday Rhythm",
+  "statWeekdayRhythmSubtitle": "Average mood score from Monday to Sunday",
+  "statMoodDistributionTitle": "Mood Distribution",
+  "statMoodVeryBad": "Very Bad",
+  "statMoodBad": "Bad",
+  "statMoodNeutral": "Neutral",
+  "statMoodGood": "Good",
+  "statMoodVeryGood": "Very Good",
+  "statRecapWeekly": "Weekly",
+  "statRecapMonthly": "Monthly",
+  "statRecapDigestTitle": "{period} Recap Digest",
+  "@statRecapDigestTitle": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapLocalRange": "100% local · {start} → {end}",
+  "@statRecapLocalRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecap7d": "7D",
+  "statRecap30d": "30D",
+  "statRecapEmpty": "No entries logged in this {period} window yet.",
+  "@statRecapEmpty": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapAvg": "Avg {avg}",
+  "@statRecapAvg": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapVsPrev": "{delta} vs prev",
+  "@statRecapVsPrev": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapCheckIns": "{count} check-ins",
+  "@statRecapCheckIns": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statRecapStreak": "Streak {days}d",
+  "@statRecapStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statRecapGoals": "{pct}% goals",
+  "@statRecapGoals": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "statRecapHabitTargetHit": "Habit target hit",
+  "statRecapPeakDay": "Peak Day",
+  "statRecapToughestDay": "Toughest Day",
+  "statHeatmapTitle": "52-Week Mood Heatmap",
+  "statHeatmapSubtitle": "{count} logged days over the past year",
+  "@statHeatmapSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statWeekdayInitialMon": "M",
+  "statWeekdayInitialTue": "T",
+  "statWeekdayInitialWed": "W",
+  "statWeekdayInitialThu": "T",
+  "statWeekdayInitialFri": "F",
+  "statWeekdayInitialSat": "S",
+  "statWeekdayInitialSun": "S",
+  "statWeekdayShortMon": "Mon",
+  "statWeekdayShortTue": "Tue",
+  "statWeekdayShortWed": "Wed",
+  "statWeekdayShortThu": "Thu",
+  "statWeekdayShortFri": "Fri",
+  "statWeekdayShortSat": "Sat",
+  "statWeekdayShortSun": "Sun",
+  "statTimeOfDayTitle": "Time-of-Day Mood Curve",
+  "statTimeOfDaySubtitleData": "From {count} timestamped check-ins",
+  "@statTimeOfDaySubtitleData": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statTimeOfDaySubtitleEmpty": "Check-in timestamps unlock morning-to-night mood curves",
+  "statTimeOfDayEmpty": "Log new mood check-ins to record time-of-day patterns across morning, midday, afternoon, evening, and night.",
+  "statPeriodMorning": "Morning",
+  "statPeriodMidday": "Midday",
+  "statPeriodAfternoon": "Afternoon",
+  "statPeriodEvening": "Evening",
+  "statPeriodNight": "Night",
+  "statTooltipAvg": "Avg: {avg}",
+  "@statTooltipAvg": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "statMoodRecoveryTitle": "Mood Recovery & Rebound",
+  "statMoodRecoverySubtitle": "Rebound from low days (≤2) to good (≥4) within 1–2 days",
+  "statMoodRecoveryNoLowDays": "No low mood days (score ≤ 2) in this period — steady sailing!",
+  "statMoodRecoveryNeedFollowUp": "Log follow-up days after low mood days to model your rebound rate.",
+  "statReboundRateTitle": "1–2d Rebound Rate",
+  "statReboundOfLowDays": "{rebounded} of {total} low days",
+  "@statReboundOfLowDays": {
+    "placeholders": {
+      "rebounded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "statAvgRecoveryTimeTitle": "Avg Recovery Time",
+  "statDaysValue": "{days} days",
+  "@statDaysValue": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "statTotalLowDays": "{count} total low days",
+  "@statTotalLowDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statTopReboundTags": "Top Rebound-Associated Tags",
+  "statTooltipMoodLine": "Mood: {score}/5 ({label})",
+  "@statTooltipMoodLine": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "statSameDayImpact": "Same-Day Impact",
+  "statNextDayLag1": "Next-Day (Lag-1)",
+  "statMinSampleSize": "Min sample size",
+  "statNextDayCarryoverTitle": "Next-Day Carryover Impact",
+  "statMoodBoostersDrainersTitle": "Mood Boosters & Drainers",
+  "statDriversSubtitle": "Delta from baseline ({baseline}) · two-tailed p-values · n < 7 muted",
+  "@statDriversSubtitle": {
+    "placeholders": {
+      "baseline": {
+        "type": "String"
+      }
+    }
+  },
+  "statDriversEmpty": "Not enough repeated tags in this range yet. Lower min samples or log more days.",
+  "statTopBoosters": "Top Boosters",
+  "statMoodDrainers": "Mood Drainers",
+  "statFrequentTagsTitle": "Frequent Tags & Emotions",
+  "statFrequentTagsSubtitle": "Tap any chip to cross-filter all statistics",
+  "statNoTagsLogged": "No tags logged in this period.",
+  "statDriverAvgLabel": "{delta} (avg {avg}, n={count}{rText})",
+  "@statDriverAvgLabel": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "rText": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoOccurrenceTitle": "Tag Co-Occurrence Pairs",
+  "statCoOccurrenceSubtitle": "Tags & emotions most frequently logged together",
+  "statCoOccurrenceEmpty": "Log days with multiple tags or emotions to reveal co-occurrence pairs.",
+  "statHabitVolumeTitle": "Habit Volume & Mood Impact",
+  "statHabitEmpty": "Create Counter or Duration habits in Settings → Tags & Categories and log days to view habit insights.",
+  "statTotalVolume": "Total Volume",
+  "statActiveDaysCount": "{count} active days",
+  "@statActiveDaysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statGoalHitRate": "Goal Hit Rate",
+  "statCompletion": "Completion",
+  "statTargetPerPeriod": "Target {value}/{period}",
+  "@statTargetPerPeriod": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "statPeriodWk": "wk",
+  "statPeriodDay": "d",
+  "statStreakAndBest": "Streak {current}d (Best {best}d)",
+  "@statStreakAndBest": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "best": {
+        "type": "int"
+      }
+    }
+  },
+  "statMoodDelta": "Mood Delta",
+  "statNeedMoreLogsForR": "Need more logs for r",
+  "statAvgActiveDay": "Avg / Active Day",
+  "statDailyHabitTimeline": "Daily Habit Timeline",
+  "statDailyPaceTarget": "Daily Pace Target",
+  "statGoalTarget": "Goal Target",
+  "statDosageTierTitle": "Dosage Tier vs. Average Mood",
+  "statHeartRateMoodTitle": "Heart Rate & Mood",
+  "statLoadingHrHistory": "Loading daily heart rate history...",
+  "statNoHrHistory": "No daily heart rate history in this range yet. Pair your Wear OS watch or BLE monitor in the Heart Rate tab.",
+  "statAvgRestingP10": "Avg Resting (p10)",
+  "statMatchedDays": "{count} matched days",
+  "@statMatchedDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statAvgDailyBpm": "Avg Daily BPM",
+  "statHrDaysCount": "{count} HR days",
+  "@statHrDaysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statPeakRecorded": "Peak Recorded",
+  "statMaxInRange": "Max in {range}",
+  "@statMaxInRange": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "statCardioPlusPeak": "Cardio + Peak",
+  "statCardioThreshold": "≥120 BPM time",
+  "statDailyBpmChartTitle": "Daily Resting / Avg / Max BPM",
+  "statLegendRest": "Rest",
+  "statLegendAvg": "Avg",
+  "statLegendMax": "Max",
+  "statHrZonesTitle": "HR Zones Breakdown (min/day)",
+  "statZoneResting": "Resting",
+  "statZoneLight": "Light",
+  "statZoneCardio": "Cardio",
+  "statZonePeak": "Peak",
+  "statZoneIdle": "Idle",
+  "statBpmMoodScatterTitle": "BPM × Mood Scatter & Trend",
+  "statGoalLabel": "Goal",
+  "statGoalWithVal": "Goal {val}",
+  "@statGoalWithVal": {
+    "placeholders": {
+      "val": {
+        "type": "String"
+      }
+    }
+  },
+  "statPaceWithVal": "Pace {val}/d",
+  "@statPaceWithVal": {
+    "placeholders": {
+      "val": {
+        "type": "String"
+      }
+    }
+  },
+  "statMoodScoreInline": "Mood {score}/5",
+  "@statMoodScoreInline": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "statHabitMatrixTitle": "Habit × Habit Correlation Matrix",
+  "statHabitMatrixSubtitle": "Pairwise Pearson r with two-tailed p-values",
+  "statZoneTooltip": "Rest {rest}m · Light {light}m\nCardio {cardio}m · Peak {peak}m",
+  "@statZoneTooltip": {
+    "placeholders": {
+      "rest": {
+        "type": "int"
+      },
+      "light": {
+        "type": "int"
+      },
+      "cardio": {
+        "type": "int"
+      },
+      "peak": {
+        "type": "int"
+      }
+    }
+  },
+  "statScatterNeedOverlap": "Need at least 2 overlapping HR + mood days.",
+  "statHealthCorrTitle": "Sleep, Steps & HRV (RMSSD) × Mood",
+  "statHealthCorrSubtitle": "Daily health telemetry correlations with two-tailed p-values",
+  "statHealthCorrEmpty": "Sync Health Connect (sleep & steps) or stream HRV (RMSSD) from a BLE/Wear OS monitor to unlock wellness correlations.",
+  "statNoDataInRange": "No data in this range",
+  "statNeed3Days": "Need ≥3d",
+  "statAvgDaysLabel": "Avg {avg} · n={count} days",
+  "@statAvgDaysLabel": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statBpmTooltip": "{bpm} bpm · Mood {mood}/5",
+  "@statBpmTooltip": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      },
+      "mood": {
+        "type": "int"
+      }
+    }
+  },
+  "statBiometricsTooltip": "Rest: {rest} · Avg: {avg} · Max: {max}",
+  "@statBiometricsTooltip": {
+    "placeholders": {
+      "rest": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "statSmallSampleTooltip": "Small sample size (n={n} < {threshold})",
+  "@statSmallSampleTooltip": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "statLowSampleBadge": "Low n ({n})",
+  "@statLowSampleBadge": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "statMetricSleepDuration": "Sleep Duration",
+  "statMetricDailySteps": "Daily Steps",
+  "statMetricHrvRmssd": "HRV (RMSSD)",
+  "statRecapAvgSleep": "Avg sleep {sleep}{r}",
+  "@statRecapAvgSleep": {
+    "placeholders": {
+      "sleep": {
+        "type": "String"
+      },
+      "r": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapHrvNote": "HRV {hrv} ms{r}",
+  "@statRecapHrvNote": {
+    "placeholders": {
+      "hrv": {
+        "type": "int"
+      },
+      "r": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrTitle": "Heart Rate",
+  "statHrRefreshTooltip": "Refresh telemetry statistics",
+  "statHrBleSheetTitle": "Bluetooth LE Heart Rate Monitors",
+  "statHrBleSheetSubtitle": "Select your Heart Rate strap, armband, or sensor (0x180D GATT):",
+  "statHrBleScanning": "Scanning for nearby BLE devices...",
+  "statHrBleConnect": "Connect",
+  "statHrBleConnectedSnack": "Connected to {name}! Streaming live telemetry.",
+  "@statHrBleConnectedSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrBleFailedSnack": "Failed to connect to {name}.",
+  "@statHrBleFailedSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrStatusPaused": "Paused",
+  "statHrStatusLive": "Live · {source}",
+  "@statHrStatusLive": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrStatusOffline": "Offline",
+  "statHrSessionMin": "Session Min",
+  "statHrSessionAvg": "Session Avg",
+  "statHrSessionMax": "Session Max",
+  "statHrLiveStreamBtn": "Live Stream",
+  "statHrDisconnectWsBtn": "Disconnect WS",
+  "statHrPairBleBtn": "Pair BLE",
+  "statHrDisconnectBleBtn": "Disconnect {device}",
+  "@statHrDisconnectBleBtn": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrResumeBtn": "Resume",
+  "statHrPauseBtn": "Pause",
+  "statHrIngestionPausedSnack": "Telemetry ingestion paused",
+  "statHrIngestionResumedSnack": "Telemetry ingestion resumed",
+  "statHrIngestionToggleFailed": "Failed to toggle pause (check server sync settings)",
+  "statHrRecoveryHigh": "High Recovery",
+  "statHrRecoveryBalanced": "Balanced",
+  "statHrRecoveryLow": "Low / Strained",
+  "statHrRecoveryAwaiting": "Awaiting RR Data",
+  "statHrHrvTitle": "HRV & Recovery",
+  "statHrRrBeats": "RR Beats",
+  "statHrHrvActiveHint": "Live beat-to-beat variability computed on-device and auto-saved to daily health metrics.",
+  "statHrHrvEmptyHint": "Pair a Bluetooth LE heart rate strap that transmits RR-intervals (0x2A37) for live HRV & recovery insights.",
+  "statHrWaveformTitle": "Real-Time Telemetry Stream",
+  "statHrSamplesCount": "{count} samples",
+  "@statHrSamplesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statHr60sWindow": "60s window",
+  "statHrWaveformEmpty": "Connect Live Stream or Pair BLE to view waveform",
+  "statHrWaveformSemantics": "Real-time heart rate waveform: {count} samples, latest {latest} BPM, session min {min}, average {avg}, max {max} BPM",
+  "@statHrWaveformSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "latest": {
+        "type": "int"
+      },
+      "min": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "statHrWindowStatsTitle": "Window Statistics",
+  "statHr24h": "24H",
+  "statHr7d": "7D",
+  "statHr30d": "30D",
+  "statHrStatMin": "Min",
+  "statHrStatAvg": "Avg",
+  "statHrStatMax": "Max",
+  "statHrStatActive": "Active",
+  "statHrStatBurn": "Burn",
+  "statHrPairWatchTitle": "Pair Wear OS Watch",
+  "statHrPairWatchSubtitle": "Open Pawsitive WatchApp, tap Link to get a 6-digit code, and approve it below.",
+  "statHrApproveBtn": "Approve",
+  "statHrAutoPairBtn": "Auto-Pair Connected Watch (Bluetooth)",
+  "statHrIdleStatus": "Idle — Ready to stream or monitor live heart rate",
+  "statCoreWearUnavailable": "Wear companion unavailable",
+  "statCoreWearPlayUnavailable": "Wear OS Play Services unavailable",
+  "statCoreWearPushFailed": "Wear push failed",
+  "statCoreWearConfigureUrlFirst": "Configure Server URL in Cloud Sync first.",
+  "statCoreWearHttpsRequired": "Server URL requires HTTPS (or enable insecure LAN HTTP opt-in).",
+  "statCoreWearUnreachable": "Could not reach Wear OS Data Layer.",
+  "statCoreWearSyncedCount": "Synced server URL to {count} connected watch(es).",
+  "@statCoreWearSyncedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreWearQueued": "Server URL queued in Wear OS Data Layer for watch.",
+  "statCoreWearSignInFirst": "Sign in and configure Server URL in Cloud Sync first.",
+  "statCoreWearUrlSentGetCode": "Server URL sent to watch! Tap \"Get code\" on your watch to finish pairing.",
+  "statCoreWearUrlQueuedOpenPair": "Server URL queued for watch! Open watch Pair screen when connected to finish pairing.",
+  "statCoreWearAutoPairedCount": "Auto-paired {count} connected watch(es) with scoped telemetry token!",
+  "@statCoreWearAutoPairedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreWearAutoPairQueued": "Config synced to Wear OS Data Layer — watch will auto-pair when in Bluetooth range.",
+  "statCoreTelConfigureSync": "Configure Server URL & Token in Settings → Cloud Sync first",
+  "statCoreTelHttpsRequired": "HTTPS/WSS is required unless insecure LAN HTTP is enabled in Cloud Sync",
+  "statCoreTelConnectingWs": "Connecting to live server stream...",
+  "statCoreTelConnectedWs": "Connected to live telemetry stream",
+  "statCoreTelWsError": "Live WebSocket error — check server connection",
+  "statCoreTelWsDisconnected": "Live telemetry stream disconnected",
+  "statCoreTelWsFailed": "WebSocket connection failed: {error}",
+  "@statCoreTelWsFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelDisconnectedStream": "Disconnected from live stream",
+  "statCoreTelPushedBpm": "Pushed {bpm} BPM to server",
+  "@statCoreTelPushedBpm": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreTelServerPaused423": "Server telemetry ingestion is paused (HTTP 423)",
+  "statCoreTelEnter6Digit": "Enter the 6-digit pairing code shown on your watch.",
+  "statCoreTelConfigureSyncPeriod": "Configure Server URL & Token in Settings → Cloud Sync first.",
+  "statCoreTelWatchPaired": "Watch paired! A scoped telemetry token was sent to your watch.",
+  "statCoreTelPairingFailedHttp": "Pairing failed (HTTP {code}). Check the code or token.",
+  "@statCoreTelPairingFailedHttp": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreTelApproveFailed": "Unable to approve watch code: {error}",
+  "@statCoreTelApproveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBlePermDenied": "Bluetooth permission denied. Grant Nearby Devices permission in Settings.",
+  "statCoreTelBleUnsupported": "Bluetooth LE is not supported on this device",
+  "statCoreTelBleScanning": "Scanning for Heart Rate monitors...",
+  "statCoreTelBleScanFailed": "Failed to start BLE scan: {error}",
+  "@statCoreTelBleScanFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleConnecting": "Connecting to {name}...",
+  "@statCoreTelBleConnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleDisconnectedFrom": "Disconnected from {name}",
+  "@statCoreTelBleDisconnectedFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleNoHrService": "{name} does not expose Heart Rate Service (0x180D)",
+  "@statCoreTelBleNoHrService": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleStreaming": "Streaming {bpm} BPM from {name}",
+  "@statCoreTelBleStreaming": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleConnected": "Connected to {name} — Streaming 0x180D GATT",
+  "@statCoreTelBleConnected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleConnFailed": "Connection failed: {error}",
+  "@statCoreTelBleConnFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleMonitorDisconnected": "BLE Heart Rate monitor disconnected",
+  "statCoreTelBleDefaultName": "Heart Rate Monitor",
+  "statCoreSyncOffline": "Offline",
+  "statCoreSyncSyncing": "Syncing...",
+  "statCoreSyncVaultLocked": "Vault locked",
+  "statCoreSyncSynced": "Synced",
+  "statCoreSyncNoServer": "No sync server configured",
+  "statCoreSyncHttpsRequired": "HTTPS required (enable insecure HTTP opt-in for LAN servers)",
+  "statCoreSyncHttpStatus": "Server returned HTTP {code}",
+  "@statCoreSyncHttpStatus": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreSyncCompatible": "Compatible with server",
+  "statCoreSyncProtocolUnsupported": "Protocol v{server} unsupported (Client expects v{client})",
+  "@statCoreSyncProtocolUnsupported": {
+    "placeholders": {
+      "server": {
+        "type": "int"
+      },
+      "client": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreSyncUpdateRequired": "Update required: server requires v{minVersion}+ (installed v{clientVersion})",
+  "@statCoreSyncUpdateRequired": {
+    "placeholders": {
+      "minVersion": {
+        "type": "String"
+      },
+      "clientVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreSyncExactMatch": "Exact version match",
+  "statCoreSyncMajorMismatch": "Major version mismatch (Client v{clientVersion} vs Server v{serverVersion})",
+  "@statCoreSyncMajorMismatch": {
+    "placeholders": {
+      "clientVersion": {
+        "type": "String"
+      },
+      "serverVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreSyncMinorDiff": "Minor/patch difference (Client v{clientVersion} vs Server v{serverVersion})",
+  "@statCoreSyncMinorDiff": {
+    "placeholders": {
+      "clientVersion": {
+        "type": "String"
+      },
+      "serverVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreSyncUnreachable": "Unable to reach server",
+  "statCoreWidgetTapToLog": "Tap to log",
+  "statCoreReminderChannelName": "Daily Reminders",
+  "statCoreReminderChannelDesc": "Reminders to log your daily mood and habits",
+  "statCoreBiometricReason": "Authenticate to access Pawsitive"
+}

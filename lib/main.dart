@@ -28,6 +28,9 @@ import 'core/security/app_lock_barrier.dart';
 import 'core/crypto/e2ee_service.dart';
 import 'core/health/health_connect_service.dart';
 import 'core/notifications/reminder_service.dart';
+import 'core/localization/locale_controller.dart';
+import 'core/localization/l10n_context.dart';
+import 'l10n/app_localizations.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,11 +50,13 @@ class PawsitiveApp extends StatefulWidget {
   State<PawsitiveApp> createState() => _PawsitiveAppState();
 }
 
-class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver {
+class _PawsitiveAppState extends State<PawsitiveApp>
+    with WidgetsBindingObserver {
   MoodPalette _currentPalette = MoodPalette.classic;
   AppThemeMode _themeMode = AppThemeMode.system;
   final CustomPaletteService _customPaletteService = CustomPaletteService();
   final BiometricService _biometricService = BiometricService.instance;
+  final LocaleController _localeController = LocaleController.instance;
   late bool _isLocked;
   late bool _hasUnlockedInitially;
   bool _shouldLockOnResume = false;
@@ -63,6 +68,7 @@ class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver
     _hasUnlockedInitially = !widget.initiallyLocked;
     _biometricService.isAppLockedNotifier.value = _isLocked;
     WidgetsBinding.instance.addObserver(this);
+    _localeController.load();
     _loadInitialPreferences();
     if (_isLocked) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -109,7 +115,8 @@ class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       // H9: Lock synchronously on `inactive` using cached flag so no Recents frame leaks.
-      if (_biometricService.isLockEnabledSync && !_biometricService.isSuppressingLock) {
+      if (_biometricService.isLockEnabledSync &&
+          !_biometricService.isSuppressingLock) {
         _shouldLockOnResume = true;
         if (!_isLocked) {
           FocusManager.instance.primaryFocus?.unfocus();
@@ -121,7 +128,8 @@ class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver
         _shouldLockOnResume = false;
         return;
       }
-      if (_shouldLockOnResume || (_isLocked && _biometricService.isLockEnabledSync)) {
+      if (_shouldLockOnResume ||
+          (_isLocked && _biometricService.isLockEnabledSync)) {
         _shouldLockOnResume = false;
         _checkLockOnResume();
       }
@@ -148,9 +156,19 @@ class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver
     }
   }
 
+  AppLocalizations _resolveAppL10n() {
+    final target = _localeController.locale ??
+        WidgetsBinding.instance.platformDispatcher.locale;
+    final supported = AppLocalizations.supportedLocales
+        .any((l) => l.languageCode == target.languageCode);
+    return lookupAppLocalizations(
+      supported ? Locale(target.languageCode) : const Locale('en'),
+    );
+  }
+
   Future<void> _authenticate() async {
     final success = await _biometricService.authenticate(
-      reason: 'Authenticate to access Pawsitive',
+      reason: _resolveAppL10n().setBAuthReasonAccess,
     );
     if (mounted && success) {
       _setLockedState(false);
@@ -183,7 +201,8 @@ class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('app_theme_mode', mode.name);
-    await prefs.setInt('settings_updated_at', DateTime.now().toUtc().millisecondsSinceEpoch);
+    await prefs.setInt(
+        'settings_updated_at', DateTime.now().toUtc().millisecondsSinceEpoch);
     await prefs.setBool('settings_is_synced', false);
   }
 
@@ -193,7 +212,8 @@ class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('active_palette_id', palette.id);
-    await prefs.setInt('settings_updated_at', DateTime.now().toUtc().millisecondsSinceEpoch);
+    await prefs.setInt(
+        'settings_updated_at', DateTime.now().toUtc().millisecondsSinceEpoch);
     await prefs.setBool('settings_is_synced', false);
   }
 
@@ -219,39 +239,47 @@ class _PawsitiveAppState extends State<PawsitiveApp> with WidgetsBindingObserver
             break;
         }
 
-        return MaterialApp(
-          title: 'Pawsitive',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.lightTheme(lightDynamic),
-          darkTheme: darkThemeData,
-          themeMode: resolvedThemeMode,
-          builder: (context, child) {
-            return Stack(
-              children: [
-                if (child != null)
-                  Visibility(
-                    visible: !_isLocked,
-                    maintainState: true,
-                    maintainAnimation: true,
-                    maintainSize: true,
-                    child: child,
-                  ),
-                if (_isLocked)
-                  Positioned.fill(
-                    child: AppLockBarrier(onUnlock: _authenticate),
-                  ),
-              ],
+        return ListenableBuilder(
+          listenable: _localeController,
+          builder: (context, _) {
+            return MaterialApp(
+              onGenerateTitle: (ctx) => ctx.l10n.appTitle,
+              debugShowCheckedModeBanner: false,
+              locale: _localeController.locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AppTheme.lightTheme(lightDynamic),
+              darkTheme: darkThemeData,
+              themeMode: resolvedThemeMode,
+              builder: (context, child) {
+                return Stack(
+                  children: [
+                    if (child != null)
+                      Visibility(
+                        visible: !_isLocked,
+                        maintainState: true,
+                        maintainAnimation: true,
+                        maintainSize: true,
+                        child: child,
+                      ),
+                    if (_isLocked)
+                      Positioned.fill(
+                        child: AppLockBarrier(onUnlock: _authenticate),
+                      ),
+                  ],
+                );
+              },
+              home: (!_hasUnlockedInitially && _isLocked)
+                  ? AppLockBarrier(onUnlock: _authenticate)
+                  : HomeScreen(
+                      currentThemeMode: _themeMode,
+                      onThemeModeChanged: _updateThemeMode,
+                      currentPalette: _currentPalette,
+                      onPaletteChanged: _updatePalette,
+                      onReloadPreferences: _loadInitialPreferences,
+                    ),
             );
           },
-          home: (!_hasUnlockedInitially && _isLocked)
-              ? AppLockBarrier(onUnlock: _authenticate)
-              : HomeScreen(
-                  currentThemeMode: _themeMode,
-                  onThemeModeChanged: _updateThemeMode,
-                  currentPalette: _currentPalette,
-                  onPaletteChanged: _updatePalette,
-                  onReloadPreferences: _loadInitialPreferences,
-                ),
         );
       },
     );
@@ -293,7 +321,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isMonthView = false;
   DateTime _selectedMonth = DateTime.now();
   final ScrollController _gridScrollController = ScrollController();
-  final GlobalKey<YearGridWidgetState> _yearGridKey = GlobalKey<YearGridWidgetState>();
+  final GlobalKey<YearGridWidgetState> _yearGridKey =
+      GlobalKey<YearGridWidgetState>();
   final SyncService _syncService = SyncService.instance;
   Timer? _autoSyncTimer;
   bool _isAutoSyncing = false;
@@ -304,8 +333,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    BiometricService.instance.isAppLockedNotifier.addListener(_onAppLockStateChanged);
-    TelemetryService.instance.stateNotifier.addListener(_onTelemetryStateChanged);
+    BiometricService.instance.isAppLockedNotifier
+        .addListener(_onAppLockStateChanged);
+    TelemetryService.instance.stateNotifier
+        .addListener(_onTelemetryStateChanged);
     _pageController = PageController(initialPage: _currentIndex);
     _initReminders();
     _initPlatformIntegrations();
@@ -330,14 +361,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     HomeWidgetService.instance.setCallbacks(
       onShortcutLaunched: _handleShortcutAction,
       onWidgetMoodLogged: () async {
-        final imported = await HomeWidgetService.instance.drainPendingWidgetMoods();
+        final imported =
+            await HomeWidgetService.instance.drainPendingWidgetMoods();
         if (imported > 0 && mounted) {
           await _loadEntries();
           _runAutoSync();
         }
       },
     );
-    final initialShortcut = await HomeWidgetService.instance.consumeInitialShortcut();
+    final initialShortcut =
+        await HomeWidgetService.instance.consumeInitialShortcut();
     if (initialShortcut != null && initialShortcut.isNotEmpty) {
       _handleShortcutAction(initialShortcut);
     }
@@ -431,19 +464,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _runAutoSync({bool bypassBackoff = false}) async {
-    if (_isAutoSyncing || !mounted || BiometricService.instance.isAppLockedNotifier.value) {
+    if (_isAutoSyncing ||
+        !mounted ||
+        BiometricService.instance.isAppLockedNotifier.value) {
       return;
     }
     _isAutoSyncing = true;
     try {
-      final syncResult = await _syncService.syncIfChanged(bypassBackoff: bypassBackoff);
+      final syncResult =
+          await _syncService.syncIfChanged(bypassBackoff: bypassBackoff);
       if (syncResult.hasChanges && mounted) {
         await _loadEntries();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Cloud sync complete: Entries updated'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(context.l10n.setBCloudSyncComplete),
+            duration: const Duration(seconds: 2),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -457,8 +493,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    TelemetryService.instance.stateNotifier.removeListener(_onTelemetryStateChanged);
-    BiometricService.instance.isAppLockedNotifier.removeListener(_onAppLockStateChanged);
+    TelemetryService.instance.stateNotifier
+        .removeListener(_onTelemetryStateChanged);
+    BiometricService.instance.isAppLockedNotifier
+        .removeListener(_onAppLockStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     _autoSyncTimer?.cancel();
     _pageController.dispose();
@@ -468,7 +506,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       // Stop periodic 30s background polling while app is not visible (saves battery & radio)
       _autoSyncTimer?.cancel();
       _autoSyncTimer = null;
@@ -548,7 +587,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _syncWidgetsAndStreakNudge(list, map);
   }
 
-  void _syncWidgetsAndStreakNudge(List<DayEntry> list, Map<String, DayEntry> map) {
+  void _syncWidgetsAndStreakNudge(
+      List<DayEntry> list, Map<String, DayEntry> map) {
     final telemetryState = TelemetryService.instance.stateNotifier.value;
     final payload = HomeWidgetService.buildPayload(
       entries: list,
@@ -575,7 +615,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _openDayFromNotification(DateTime targetDate) {
-    final normalized = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    final normalized =
+        DateTime(targetDate.year, targetDate.month, targetDate.day);
     if (!mounted) return;
     if (_isLoading || BiometricService.instance.isAppLockedNotifier.value) {
       _pendingNotificationDate = normalized;
@@ -613,9 +654,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       palette: widget.currentPalette,
       onQuickLog: (score, quickNote) async {
         final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-        final updatedScores = existing != null
-            ? [...existing.scores, score]
-            : <int>[score];
+        final updatedScores =
+            existing != null ? [...existing.scores, score] : <int>[score];
         final updatedTimestamps = existing != null
             ? [
                 ...existing.scoreTimestamps,
@@ -667,7 +707,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unawaited(_runAutoSync(bypassBackoff: true));
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Logged ${MoodScore.fromValue(score).label} ($score/5) for today'),
+            content: Text(
+              context.l10n.setBLoggedMoodToday(
+                _localizedMoodLabel(context.l10n, MoodScore.fromValue(score)),
+                score,
+              ),
+            ),
             duration: const Duration(seconds: 2),
             behavior: SnackBarBehavior.floating,
           ),
@@ -677,6 +722,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  String _localizedMoodLabel(AppLocalizations l10n, MoodScore mood) =>
+      switch (mood) {
+        MoodScore.veryBad => l10n.setBMoodVeryBad,
+        MoodScore.bad => l10n.setBMoodBad,
+        MoodScore.neutral => l10n.setBMoodNeutral,
+        MoodScore.good => l10n.setBMoodGood,
+        MoodScore.veryGood => l10n.setBMoodVeryGood,
+      };
+
   Widget _buildAppBarSyncPill(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ValueListenableBuilder<SyncStatusSnapshot>(
@@ -685,19 +739,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (snap.state == SyncBannerState.idle) {
           return const SizedBox.shrink();
         }
+        final l10n = context.l10n;
         final (IconData icon, Color color, String label) = switch (snap.state) {
-          SyncBannerState.syncing => (Icons.sync_rounded, scheme.primary, 'Syncing'),
-          SyncBannerState.synced => (Icons.cloud_done_outlined, Colors.green, 'Synced'),
-          SyncBannerState.offline => (Icons.cloud_off_rounded, scheme.onSurfaceVariant, snap.detail ?? 'Offline'),
-          SyncBannerState.backoff => (Icons.sync_problem_rounded, Colors.orange, snap.detail ?? 'Retry'),
-          SyncBannerState.idle => (Icons.cloud_outlined, scheme.onSurfaceVariant, ''),
+          SyncBannerState.syncing => (
+              Icons.sync_rounded,
+              scheme.primary,
+              l10n.setBSyncStatusSyncing
+            ),
+          SyncBannerState.synced => (
+              Icons.cloud_done_outlined,
+              Colors.green,
+              l10n.setBSyncStatusSynced
+            ),
+          SyncBannerState.offline => (
+              Icons.cloud_off_rounded,
+              scheme.onSurfaceVariant,
+              snap.detail ?? l10n.setBSyncStatusOffline
+            ),
+          SyncBannerState.backoff => (
+              Icons.sync_problem_rounded,
+              Colors.orange,
+              snap.detail ?? l10n.setBSyncStatusRetry
+            ),
+          SyncBannerState.idle => (
+              Icons.cloud_outlined,
+              scheme.onSurfaceVariant,
+              ''
+            ),
         };
 
         return Padding(
           padding: const EdgeInsets.only(right: 4),
           child: Semantics(
             button: true,
-            label: 'Sync status: $label. Tap to sync now.',
+            label: l10n.setBSyncStatusSemantics(label),
             child: InkWell(
               onTap: () => _runAutoSync(bypassBackoff: true),
               borderRadius: BorderRadius.circular(99),
@@ -749,15 +824,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _pageController
         .animateToPage(
-          index,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-        )
+      index,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    )
         .whenComplete(() {
-          if (mounted && _animatingTargetIndex == index) {
-            _animatingTargetIndex = null;
-          }
-        });
+      if (mounted && _animatingTargetIndex == index) {
+        _animatingTargetIndex = null;
+      }
+    });
   }
 
   void _openDayEditor(
@@ -786,7 +861,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ..sort((a, b) => b.date.compareTo(a.date));
               _entriesList = nextList;
             });
-            unawaited(ReminderService.instance.onEntryLoggedForDate(entry.date));
+            unawaited(
+                ReminderService.instance.onEntryLoggedForDate(entry.date));
             _syncWidgetsAndStreakNudge(_entriesList, _entriesMap);
             unawaited(_runAutoSync(bypassBackoff: true));
           },
@@ -794,9 +870,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             // DayDetailScreen already soft-deleted in SQLite; patch in-memory state incrementally
             if (!mounted) return;
             setState(() {
-              final nextMap = Map<String, DayEntry>.from(_entriesMap)..remove(dateStr);
+              final nextMap = Map<String, DayEntry>.from(_entriesMap)
+                ..remove(dateStr);
               _entriesMap = nextMap;
-              _entriesList = _entriesList.where((e) => e.date != dateStr).toList();
+              _entriesList =
+                  _entriesList.where((e) => e.date != dateStr).toList();
             });
             unawaited(_runAutoSync(bypassBackoff: true));
           },
@@ -810,23 +888,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final pages = [
       Scaffold(
         appBar: AppBar(
-          title: Text(_isMonthView ? 'Month View' : 'Pawsitive'),
+          title: Text(_isMonthView
+              ? context.l10n.setBMonthView
+              : context.l10n.appTitle),
           actions: [
             _buildAppBarSyncPill(context),
             IconButton(
               icon: const Icon(Icons.today_rounded),
               onPressed: _jumpToToday,
-              tooltip: 'Jump to Today',
+              tooltip: context.l10n.setBJumpToToday,
             ),
             // Dual View Toggle Pill (Infinite Continuous Calendar <-> Single Month Focus)
             IconButton.filledTonal(
-              icon: Icon(_isMonthView ? Icons.calendar_view_day_rounded : Icons.calendar_month_rounded),
+              icon: Icon(_isMonthView
+                  ? Icons.calendar_view_day_rounded
+                  : Icons.calendar_month_rounded),
               onPressed: () {
                 setState(() {
                   _isMonthView = !_isMonthView;
                 });
               },
-              tooltip: _isMonthView ? 'Switch to Continuous Calendar' : 'Switch to Single Month',
+              tooltip: _isMonthView
+                  ? context.l10n.setBSwitchToContinuous
+                  : context.l10n.setBSwitchToSingleMonth,
             ),
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
@@ -834,7 +918,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 _loadEntries();
                 _runAutoSync(bypassBackoff: true);
               },
-              tooltip: 'Reload',
+              tooltip: context.l10n.setBReload,
             ),
           ],
         ),
@@ -851,12 +935,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onDayTap: _openDayEditor,
                     onPrevMonth: () {
                       setState(() {
-                        _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month - 1, 1);
+                        _selectedMonth = DateTime(
+                            _selectedMonth.year, _selectedMonth.month - 1, 1);
                       });
                     },
                     onNextMonth: () {
                       setState(() {
-                        _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 1);
+                        _selectedMonth = DateTime(
+                            _selectedMonth.year, _selectedMonth.month + 1, 1);
                       });
                     },
                   ),
@@ -872,7 +958,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _openQuickMoodSheet,
           icon: const Icon(Icons.add_rounded),
-          label: const Text('Today'),
+          label: Text(AppLocalizations.of(context)?.navToday ?? 'Today'),
         ),
       ),
       DiaryScreen(
@@ -886,7 +972,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         palette: widget.currentPalette,
         onSelectDate: (dateStr) {
           final parts = dateStr.split('-').map(int.tryParse).toList();
-          if (parts.length == 3 && parts[0] != null && parts[1] != null && parts[2] != null) {
+          if (parts.length == 3 &&
+              parts[0] != null &&
+              parts[1] != null &&
+              parts[2] != null) {
             _openDayEditor(
               DateTime(parts[0]!, parts[1]!, parts[2]!),
               _entriesMap[dateStr],
@@ -915,15 +1004,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _animatingTargetIndex = _currentIndex;
             _pageController
                 .animateToPage(
-                  _currentIndex,
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeInOut,
-                )
+              _currentIndex,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOut,
+            )
                 .whenComplete(() {
-                  if (mounted && _animatingTargetIndex == _currentIndex) {
-                    _animatingTargetIndex = null;
-                  }
-                });
+              if (mounted && _animatingTargetIndex == _currentIndex) {
+                _animatingTargetIndex = null;
+              }
+            });
           });
         }
       },
@@ -962,31 +1051,43 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           selectedIndex: _currentIndex,
                           onDestinationSelected: _selectDestination,
                           labelType: NavigationRailLabelType.all,
-                          destinations: const [
+                          destinations: [
                             NavigationRailDestination(
-                              icon: Icon(Icons.calendar_month_outlined),
-                              selectedIcon: Icon(Icons.calendar_month_rounded),
-                              label: Text('Calendar'),
+                              icon: const Icon(Icons.calendar_month_outlined),
+                              selectedIcon:
+                                  const Icon(Icons.calendar_month_rounded),
+                              label: Text(
+                                  AppLocalizations.of(context)?.navCalendar ??
+                                      'Calendar'),
                             ),
                             NavigationRailDestination(
-                              icon: Icon(Icons.auto_stories_outlined),
-                              selectedIcon: Icon(Icons.auto_stories_rounded),
-                              label: Text('Diary'),
+                              icon: const Icon(Icons.auto_stories_outlined),
+                              selectedIcon:
+                                  const Icon(Icons.auto_stories_rounded),
+                              label: Text(
+                                  AppLocalizations.of(context)?.navDiary ??
+                                      'Diary'),
                             ),
                             NavigationRailDestination(
-                              icon: Icon(Icons.insights_outlined),
-                              selectedIcon: Icon(Icons.insights_rounded),
-                              label: Text('Stats'),
+                              icon: const Icon(Icons.insights_outlined),
+                              selectedIcon: const Icon(Icons.insights_rounded),
+                              label: Text(
+                                  AppLocalizations.of(context)?.navStats ??
+                                      'Stats'),
                             ),
                             NavigationRailDestination(
-                              icon: Icon(Icons.favorite_outline_rounded),
-                              selectedIcon: Icon(Icons.favorite_rounded),
-                              label: Text('Heart Rate'),
+                              icon: const Icon(Icons.favorite_outline_rounded),
+                              selectedIcon: const Icon(Icons.favorite_rounded),
+                              label: Text(
+                                  AppLocalizations.of(context)?.navHeartRate ??
+                                      'Heart Rate'),
                             ),
                             NavigationRailDestination(
-                              icon: Icon(Icons.settings_outlined),
-                              selectedIcon: Icon(Icons.settings_rounded),
-                              label: Text('Settings'),
+                              icon: const Icon(Icons.settings_outlined),
+                              selectedIcon: const Icon(Icons.settings_rounded),
+                              label: Text(
+                                  AppLocalizations.of(context)?.navSettings ??
+                                      'Settings'),
                             ),
                           ],
                         ),
@@ -999,33 +1100,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ? null
                   : NavigationBar(
                       selectedIndex: _currentIndex,
-                      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
                       onDestinationSelected: _selectDestination,
-                      destinations: const [
+                      destinations: [
                         NavigationDestination(
-                          icon: Icon(Icons.calendar_month_outlined),
-                          selectedIcon: Icon(Icons.calendar_month_rounded),
-                          label: 'Calendar',
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          selectedIcon:
+                              const Icon(Icons.calendar_month_rounded),
+                          label: AppLocalizations.of(context)?.navCalendar ??
+                              'Calendar',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.auto_stories_outlined),
-                          selectedIcon: Icon(Icons.auto_stories_rounded),
-                          label: 'Diary',
+                          icon: const Icon(Icons.auto_stories_outlined),
+                          selectedIcon: const Icon(Icons.auto_stories_rounded),
+                          label:
+                              AppLocalizations.of(context)?.navDiary ?? 'Diary',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.insights_outlined),
-                          selectedIcon: Icon(Icons.insights_rounded),
-                          label: 'Stats',
+                          icon: const Icon(Icons.insights_outlined),
+                          selectedIcon: const Icon(Icons.insights_rounded),
+                          label:
+                              AppLocalizations.of(context)?.navStats ?? 'Stats',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.favorite_outline_rounded),
-                          selectedIcon: Icon(Icons.favorite_rounded),
-                          label: 'Heart Rate',
+                          icon: const Icon(Icons.favorite_outline_rounded),
+                          selectedIcon: const Icon(Icons.favorite_rounded),
+                          label: AppLocalizations.of(context)?.navHeartRate ??
+                              'Heart Rate',
                         ),
                         NavigationDestination(
-                          icon: Icon(Icons.settings_outlined),
-                          selectedIcon: Icon(Icons.settings_rounded),
-                          label: 'Settings',
+                          icon: const Icon(Icons.settings_outlined),
+                          selectedIcon: const Icon(Icons.settings_rounded),
+                          label: AppLocalizations.of(context)?.navSettings ??
+                              'Settings',
                         ),
                       ],
                     ),

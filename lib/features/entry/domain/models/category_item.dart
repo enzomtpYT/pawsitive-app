@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '../../../../l10n/app_localizations.dart';
 
 enum CategoryType {
   tags('tags', 'Tags (Chips)'),
@@ -8,6 +9,17 @@ enum CategoryType {
   final String id;
   final String label;
   const CategoryType(this.id, this.label);
+
+  String localizedLabel(AppLocalizations l10n) {
+    switch (this) {
+      case CategoryType.tags:
+        return l10n.categoryTypeTags;
+      case CategoryType.counter:
+        return l10n.categoryTypeCounter;
+      case CategoryType.duration:
+        return l10n.categoryTypeDuration;
+    }
+  }
 
   static CategoryType fromId(String id) {
     return CategoryType.values.firstWhere(
@@ -22,7 +34,8 @@ class CategoryItem {
   final String name;
   final CategoryType type;
   final String? unit; // e.g. "glasses", "cigs", "min"
-  final double? goalValue; // optional daily/weekly target for counter or duration habits
+  final double?
+      goalValue; // optional daily/weekly target for counter or duration habits
   final String? goalPeriod; // "daily" | "weekly" | null
   final int sortOrder;
   final int updatedAt;
@@ -63,8 +76,9 @@ class CategoryItem {
 
   factory CategoryItem.fromMap(Map<String, dynamic> map) {
     final rawGoalPeriod = map['goal_period']?.toString().trim().toLowerCase();
-    final validPeriod =
-        (rawGoalPeriod == 'daily' || rawGoalPeriod == 'weekly') ? rawGoalPeriod : null;
+    final validPeriod = (rawGoalPeriod == 'daily' || rawGoalPeriod == 'weekly')
+        ? rawGoalPeriod
+        : null;
     final rawGoalVal = (map['goal_value'] as num?)?.toDouble();
     return CategoryItem(
       id: map['id'] as String,
@@ -72,7 +86,9 @@ class CategoryItem {
       type: CategoryType.fromId(map['type'] as String),
       unit: map['unit'] as String?,
       goalValue: (rawGoalVal != null && rawGoalVal > 0) ? rawGoalVal : null,
-      goalPeriod: (rawGoalVal != null && rawGoalVal > 0) ? (validPeriod ?? 'daily') : null,
+      goalPeriod: (rawGoalVal != null && rawGoalVal > 0)
+          ? (validPeriod ?? 'daily')
+          : null,
       sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
       updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
       isDeleted: map['is_deleted'] == true || map['is_deleted'] == 1,

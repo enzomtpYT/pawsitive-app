@@ -1,0 +1,403 @@
+{
+  "entryMoodVeryBad": "Very Bad",
+  "entryMoodBad": "Bad",
+  "entryMoodNeutral": "Neutral",
+  "entryMoodGood": "Good",
+  "entryMoodVeryGood": "Very Good",
+  "entryTagsCategoriesTitle": "Tags & Categories",
+  "entryImportTemplatesTooltip": "Import Templates",
+  "entryNewCategory": "New Category",
+  "entryCategoryNameLabel": "Category Name",
+  "entryCategoryNameHint": "e.g. Symptoms, Drinks, Meditation",
+  "entryCategoryTypeLabel": "Category Type",
+  "entryUnitLabel": "Unit (e.g. glasses, km, times)",
+  "entryGoalTargetMinutesLabel": "Goal Target in minutes (optional)",
+  "entryGoalTargetLabel": "Goal Target (optional)",
+  "entryGoalTargetDurationHint": "e.g. 30",
+  "entryGoalTargetCounterHint": "e.g. 8",
+  "entryPeriodDaily": "Daily",
+  "entryPeriodWeekly": "Weekly",
+  "entryCreate": "Create",
+  "entryEditCategoryTitle": "Edit Category",
+  "entryGoalTargetMinutesEditLabel": "Goal Target in minutes (leave blank to clear)",
+  "entryGoalTargetEditLabel": "Goal Target (leave blank to clear)",
+  "entryDeleteCategoryTitle": "Delete \"{name}\"?",
+  "@entryDeleteCategoryTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDeleteCategoryBody": "This removes the category and its tag list from future logging. Existing journal entries keep their logged history.",
+  "entryNewCategoryTagTitle": "New {category} Tag",
+  "@entryNewCategoryTagTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "entryTagHint": "e.g. Walking, Reading, Chill",
+  "entryAddTag": "Add Tag",
+  "entryRenameTagTitle": "Rename Tag",
+  "entryTagNameLabel": "Tag Name",
+  "entryTemplateCategoriesTitle": "Template Categories",
+  "entryImportedCategorySnack": "Imported \"{category}\" category!",
+  "@entryImportedCategorySnack": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "entryImportButton": "Import",
+  "entryCategoryBadgeTags": "TAGS",
+  "entryCategoryBadgeCounter": "COUNTER",
+  "entryCategoryBadgeDuration": "DURATION",
+  "entryUnitBadge": "Unit: {unit}",
+  "@entryUnitBadge": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "entryGoalBadge": "Goal: {value}{unitSuffix}/{period}",
+  "@entryGoalBadge": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "unitSuffix": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "entryGoalPeriodDayShort": "day",
+  "entryGoalPeriodWeekShort": "wk",
+  "entryMinuteShort": "m",
+  "entryHourShort": "h",
+  "entryMoveUpTooltip": "Move Up",
+  "entryMoveDownTooltip": "Move Down",
+  "entryAddTagTooltip": "Add tag",
+  "entryCategoryOptionsTooltip": "Category options",
+  "entryEditCategoryMenu": "Edit category",
+  "entryDeleteCategoryMenu": "Delete category",
+  "entryNoTagsYet": "No tags yet. Tap + to add one.",
+  "entryCounterDescription": "Numeric counter (unit: {unit}). Shown as [- count +] on daily logs.",
+  "@entryCounterDescription": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDefaultUnitCount": "count",
+  "entryDurationDescription": "Duration tracker (unit: {unit}). Logs time spent on daily logs.",
+  "@entryDurationDescription": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDefaultUnitMin": "min",
+  "entrySpeechUnavailable": "Speech recognition unavailable or microphone permission denied.",
+  "entrySelectMoodBeforeSaving": "Please select at least one mood for today before saving.",
+  "entryDeleteEntryTitle": "Delete Entry?",
+  "entryDeleteEntryBody": "Are you sure you want to delete the entry for {date}? This action cannot be undone.",
+  "@entryDeleteEntryBody": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "entryCustomTimeTitle": "Custom Time: {category}",
+  "@entryCustomTimeTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "entryHoursLabel": "Hours",
+  "entryMinutesLabel": "Minutes",
+  "entrySetButton": "Set",
+  "entryPreviousDayTooltip": "Previous Day",
+  "entryNextDayTooltip": "Next Day",
+  "entryEditEntryTooltip": "Edit Entry",
+  "entryDoneEditingTooltip": "Done Editing",
+  "entryDeleteEntryTooltip": "Delete Entry",
+  "entrySaveEntryTooltip": "Save Entry",
+  "entryCheckInsCount": "{count, plural, =1{1 check-in} other{{count} check-ins}}",
+  "@entryCheckInsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryHabitsTitle": "Habits",
+  "entryNotesTitle": "Notes",
+  "entryResetButton": "Reset",
+  "entryNoCategoriesTitle": "No categories set up yet",
+  "entryNoCategoriesSubtitle": "Go to Settings > Tags & Categories to import minimal templates or create your own custom categories.",
+  "entryListening": "Listening...",
+  "entryDictate": "Dictate",
+  "entryWrite": "Write",
+  "entryPreview": "Preview",
+  "entryNoNotesPreview": "No notes entered yet. Tap Write above to add Markdown notes.",
+  "entryNotesHint": "Add reflections or details...\nUse the toolbar above for formatting!",
+  "entryWeeklyGoal": "Weekly Goal",
+  "entryDailyGoal": "Daily Goal",
+  "entryHealthSleep": "Sleep",
+  "entryHealthDeepPrefix": "D",
+  "entryHealthRemPrefix": "R",
+  "entryHealthSteps": "Steps",
+  "entryHealthActive": "Active",
+  "entryHealthRestingHr": "Resting HR",
+  "entryHealthHrvRmssd": "HRV RMSSD",
+  "entryHealthSummaryTitle": "Health Summary",
+  "entryNoTagsSelected": "No tags selected. Tap + to pick.",
+  "entryKcalUnit": "kcal",
+  "entryBpmUnit": "bpm",
+  "entryMsUnit": "ms",
+  "entryImportFileTooLarge": "Selected backup file is too large (maximum allowed size is 25 MB).",
+  "entryImportCompleteTitle": "Import Complete",
+  "entryImportSuccessCount": "{count, plural, =1{Successfully imported 1 entry!} other{Successfully imported {count} entries!}}",
+  "@entryImportSuccessCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryOkButton": "OK",
+  "entryImportDataTitle": "Import data",
+  "entryImportFailedTitle": "Import Failed",
+  "entryBackToSettings": "Back to Settings",
+  "entryReadingFile": "Reading file...",
+  "entryFinished": "Finished!",
+  "entryImportingData": "Importing data",
+  "entryTodayLabel": "today",
+  "entryHasNotesLabel": "has notes",
+  "entryNotLoggedLabel": "not logged",
+  "entryDayCellLoggedSemantics": "{date}{todayPart}, mood {mood} ({scores}){notesPart}",
+  "@entryDayCellLoggedSemantics": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "todayPart": {
+        "type": "String"
+      },
+      "mood": {
+        "type": "String"
+      },
+      "scores": {
+        "type": "String"
+      },
+      "notesPart": {
+        "type": "String"
+      }
+    }
+  },
+  "entryDayCellEmptySemantics": "{date}{todayPart}, not logged",
+  "@entryDayCellEmptySemantics": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "todayPart": {
+        "type": "String"
+      }
+    }
+  },
+  "entryMoodEvolutionSemantics": "Mood evolution timeline: {items}",
+  "@entryMoodEvolutionSemantics": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "entryMoodEvolutionItem": "{mood} ({score} of 5)",
+  "@entryMoodEvolutionItem": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "entryReleaseToLog": "Release to log: {mood}",
+  "@entryReleaseToLog": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      }
+    }
+  },
+  "entryTapOrDragMood": "Tap or drag to log your first mood",
+  "entryTimeLabel": "Time",
+  "entryLowerMoodTooltip": "Lower mood",
+  "entryHigherMoodTooltip": "Higher mood",
+  "entryRemoveCheckInTooltip": "Remove check-in",
+  "entryMarkdownBoldTooltip": "Bold (**text**)",
+  "entryMarkdownBoldPlaceholder": "bold",
+  "entryMarkdownItalicTooltip": "Italic (*text*)",
+  "entryMarkdownItalicPlaceholder": "italic",
+  "entryMarkdownStrikeTooltip": "Strikethrough (~~text~~)",
+  "entryMarkdownStrikePlaceholder": "strikethrough",
+  "entryMarkdownBulletTooltip": "Bullet List (- item)",
+  "entryMarkdownNumberedTooltip": "Numbered List (1. item)",
+  "entryPreviousMonthTooltip": "Previous Month",
+  "entryNextMonthTooltip": "Next Month",
+  "entryMonthLoggedCount": "{logged}/{total} logged",
+  "@entryMonthLoggedCount": {
+    "placeholders": {
+      "logged": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "entryAddMoodCheckIn": "Add Mood Check-In",
+  "entryHowAreYouFeeling": "How are you feeling?",
+  "entryFullEditor": "Full Editor",
+  "entryLogMoodSemantics": "Log mood {mood}, {value} out of 5",
+  "@entryLogMoodSemantics": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      },
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "entryQuickNoteHint": "Optional quick note (then tap a mood above)...",
+  "entryOnThisDayTitle": "On This Day",
+  "entryMemoriesCount": "{count, plural, =1{1 memory from a previous year} other{{count} memories from previous years}}",
+  "@entryMemoriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryYearsAgo": "{years, plural, =1{1 year ago} other{{years} years ago}}",
+  "@entryYearsAgo": {
+    "placeholders": {
+      "years": {
+        "type": "int"
+      }
+    }
+  },
+  "entrySelectingBackupFile": "Selecting backup file...",
+  "entryImportError": "Import error: {error}",
+  "@entryImportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "entryLoadingStarterTemplates": "Loading starter templates...",
+  "entryLoadedStarterTags": "{count, plural, =1{Loaded 1 starter tag & category!} other{Loaded {count} starter tags & categories!}}",
+  "@entryLoadedStarterTags": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryErrorLoadingTemplates": "Error loading templates: {error}",
+  "@entryErrorLoadingTemplates": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "entryWelcomeTitle": "Welcome to Pawsitive",
+  "entryOnboardingSubtitle": "How would you like to set up your tracker?",
+  "entryProcessing": "Processing...",
+  "entryImportBackupTitle": "Import Backup File",
+  "entryImportBackupSubtitle": "Restore a JSON backup from other apps or previous history.",
+  "entryLoadStarterTitle": "Load Starter Templates",
+  "entryLoadStarterSubtitle": "Start with minimal emotions, daily routines & self-care tags.",
+  "entryStartBlankTitle": "Start Blank",
+  "entryStartBlankSubtitle": "Clean slate. Create custom categories and tags on the fly.",
+  "entryFailedAddPhoto": "Failed to add photo: {error}",
+  "@entryFailedAddPhoto": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "entryAddMemoryPhoto": "Add Memory Photo",
+  "entryTakePhotoCamera": "Take Photo (Camera)",
+  "entryChooseFromGallery": "Choose from Gallery",
+  "entryPhotosMemoriesTitle": "Photos & Memories",
+  "entryAddUpTo4Photos": "Add up to 4 photos to this day",
+  "entryDeletePhotoTooltip": "Delete Photo",
+  "entryAddButton": "Add",
+  "entryAddNewTagTooltip": "Add new tag",
+  "entryDoneButton": "Done",
+  "entrySearchTagsHint": "Search {count} tags...",
+  "@entrySearchTagsHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryNoTagsMatching": "No tags matching \"{query}\".\nTap + to create it!",
+  "@entryNoTagsMatching": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "entryNoTagsCreatedYet": "No tags created yet.\nTap + to add one!",
+  "entryMicUnavailable": "Microphone permission or recording unavailable on this device.",
+  "entryAudioPlayError": "Unable to play audio memo (unlock E2EE vault or check connection).",
+  "entryMemoTranscriptTitle": "Memo Transcript",
+  "entryMemoTranscriptHint": "Add a short note or transcript...",
+  "entryVoiceMemosTitle": "Voice Memos",
+  "entryStopWithDuration": "Stop ({duration})",
+  "@entryStopWithDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "entryRecordButton": "Record",
+  "entryRecordingMemo": "Recording audio memo...",
+  "entryNoVoiceMemos": "No voice memos yet. Tap Record to capture a quick reflection.",
+  "entryStopPlaybackTooltip": "Stop playback",
+  "entryPlayMemoTooltip": "Play memo",
+  "entryAudioMemoWithDuration": "Audio memo · {duration}",
+  "@entryAudioMemoWithDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "entryEditTranscriptTooltip": "Edit transcript",
+  "entryDeleteMemoTooltip": "Delete memo"
+}

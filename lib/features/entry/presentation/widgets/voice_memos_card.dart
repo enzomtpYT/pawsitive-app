@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../../core/crypto/e2ee_service.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/media/audio_memo_service.dart';
 import '../../../../core/network/sync_service.dart';
 import '../../domain/models/day_entry.dart';
@@ -78,8 +79,8 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
       if (!mounted) return;
       if (!started) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Microphone permission or recording unavailable on this device.'),
+          SnackBar(
+            content: Text(context.l10n.entryMicUnavailable),
           ),
         );
         return;
@@ -105,8 +106,8 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
     final ok = await _audioService.playAttachment(memo);
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to play audio memo (unlock E2EE vault or check connection).'),
+        SnackBar(
+          content: Text(context.l10n.entryAudioPlayError),
         ),
       );
     }
@@ -119,28 +120,29 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
   }
 
   Future<void> _editTranscript(AudioAttachment memo) async {
+    final l10n = context.l10n;
     final controller = TextEditingController(text: memo.transcript ?? '');
     final saved = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Memo Transcript'),
+        title: Text(l10n.entryMemoTranscriptTitle),
         content: TextField(
           controller: controller,
           maxLines: 4,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Add a short note or transcript...',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            hintText: l10n.entryMemoTranscriptHint,
+            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Save'),
+            child: Text(l10n.save),
           ),
         ],
       ),
@@ -167,6 +169,7 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     final e2eeActive = E2eeService.instance.status != VaultStatus.off;
 
     return Card(
@@ -184,8 +187,9 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
                     Icon(Icons.mic_rounded, size: 18, color: scheme.primary),
                     const SizedBox(width: 6),
                     Text(
-                      'Voice Memos',
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      l10n.entryVoiceMemosTitle,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     if (e2eeActive) ...[
                       const SizedBox(width: 6),
@@ -197,19 +201,23 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
                   FilledButton.tonalIcon(
                     onPressed: _toggleRecording,
                     icon: Icon(
-                      _isRecording ? Icons.stop_rounded : Icons.fiber_manual_record_rounded,
+                      _isRecording
+                          ? Icons.stop_rounded
+                          : Icons.fiber_manual_record_rounded,
                       size: 16,
                       color: _isRecording ? scheme.error : scheme.primary,
                     ),
                     label: Text(
                       _isRecording
-                          ? 'Stop (${_formatDuration(_elapsedSeconds * 1000)})'
-                          : 'Record',
+                          ? l10n.entryStopWithDuration(
+                              _formatDuration(_elapsedSeconds * 1000))
+                          : l10n.entryRecordButton,
                       style: const TextStyle(fontSize: 12),
                     ),
                     style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
                     ),
                   ),
               ],
@@ -217,9 +225,7 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
             if (widget.audioNotes.isEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                _isRecording
-                    ? 'Recording audio memo...'
-                    : 'No voice memos yet. Tap Record to capture a quick reflection.',
+                _isRecording ? l10n.entryRecordingMemo : l10n.entryNoVoiceMemos,
                 style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
               ),
             ] else ...[
@@ -232,21 +238,28 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
                       final isPlaying = playingId == memo.id;
                       return Container(
                         margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                          color: scheme.surfaceContainerHighest
+                              .withValues(alpha: 0.45),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           children: [
                             IconButton.filledTonal(
                               icon: Icon(
-                                isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                                isPlaying
+                                    ? Icons.stop_rounded
+                                    : Icons.play_arrow_rounded,
                                 size: 18,
                               ),
                               visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                              tooltip: isPlaying ? 'Stop playback' : 'Play memo',
+                              constraints: const BoxConstraints(
+                                  minWidth: 34, minHeight: 34),
+                              tooltip: isPlaying
+                                  ? l10n.entryStopPlaybackTooltip
+                                  : l10n.entryPlayMemoTooltip,
                               onPressed: () => _togglePlay(memo),
                             ),
                             const SizedBox(width: 8),
@@ -255,7 +268,9 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Audio memo · ${_formatDuration(memo.durationMs)}',
+                                    l10n.entryAudioMemoWithDuration(
+                                      _formatDuration(memo.durationMs),
+                                    ),
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -266,7 +281,8 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
                                       memo.transcript!,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
                                         color: scheme.onSurfaceVariant,
                                       ),
                                     ),
@@ -277,7 +293,7 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
                               IconButton(
                                 icon: const Icon(Icons.notes_rounded, size: 18),
                                 visualDensity: VisualDensity.compact,
-                                tooltip: 'Edit transcript',
+                                tooltip: l10n.entryEditTranscriptTooltip,
                                 onPressed: () => _editTranscript(memo),
                               ),
                               IconButton(
@@ -287,7 +303,7 @@ class _VoiceMemosCardState extends State<VoiceMemosCard> {
                                   color: scheme.error,
                                 ),
                                 visualDensity: VisualDensity.compact,
-                                tooltip: 'Delete memo',
+                                tooltip: l10n.entryDeleteMemoTooltip,
                                 onPressed: () => _deleteMemo(memo),
                               ),
                             ],

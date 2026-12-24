@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../l10n/app_localizations.dart';
+import '../localization/locale_controller.dart';
 
 class BiometricService {
   static final BiometricService instance = BiometricService._internal();
@@ -60,7 +63,8 @@ class BiometricService {
   /// and Recents app-switcher snapshots while biometric lock is enabled.
   Future<void> setSecureScreen(bool enabled) async {
     try {
-      await _securityChannel.invokeMethod<void>('setSecureFlag', {'enabled': enabled});
+      await _securityChannel
+          .invokeMethod<void>('setSecureFlag', {'enabled': enabled});
     } on MissingPluginException {
       // Ignored on non-Android platforms or headless unit tests
     } on PlatformException {
@@ -94,12 +98,26 @@ class BiometricService {
     await setSecureScreen(enabled);
   }
 
-  Future<bool> authenticate({String reason = 'Authenticate to access Pawsitive'}) async {
+  AppLocalizations _l10n() {
+    final code = LocaleController.instance.locale?.languageCode;
+    if (code != null) {
+      return lookupAppLocalizations(Locale(code == 'fr' ? 'fr' : 'en'));
+    }
+    try {
+      final sys =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      return lookupAppLocalizations(Locale(sys == 'fr' ? 'fr' : 'en'));
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
+
+  Future<bool> authenticate({String? reason}) async {
     if (isAuthenticating) return false;
     isAuthenticating = true;
     try {
       return await _auth.authenticate(
-        localizedReason: reason,
+        localizedReason: reason ?? _l10n().statCoreBiometricReason,
         options: const AuthenticationOptions(
           biometricOnly: false,
           stickyAuth: true,

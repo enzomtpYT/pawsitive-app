@@ -4,6 +4,9 @@ import 'package:intl/intl.dart';
 import '../../../../core/health/health_connect_service.dart';
 import '../../../../core/media/audio_memo_service.dart';
 import '../../domain/habit_goal_helper.dart';
+import '../../../../core/localization/category_display_helper.dart';
+import '../../../../core/localization/l10n_context.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../domain/models/mood_score.dart';
 import '../../domain/models/day_entry.dart';
 import '../../domain/models/category_item.dart';
@@ -165,14 +168,17 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     _scores = entry?.scores.isNotEmpty == true
         ? List.from(entry!.scores)
         : (entry != null ? [entry.score] : []);
-    _scoreTimestamps = entry != null ? List<int>.from(entry.scoreTimestamps) : [];
+    _scoreTimestamps =
+        entry != null ? List<int>.from(entry.scoreTimestamps) : [];
     _notesController.text = entry?.notes ?? '';
     _selectedEmotions.clear();
     _selectedActivities.clear();
     _habitValues.clear();
-    _healthMetrics = entry != null ? Map<String, double>.from(entry.healthMetrics) : {};
+    _healthMetrics =
+        entry != null ? Map<String, double>.from(entry.healthMetrics) : {};
     _images = [];
-    _audioNotes = entry != null ? List<AudioAttachment>.from(entry.audioNotes) : [];
+    _audioNotes =
+        entry != null ? List<AudioAttachment>.from(entry.audioNotes) : [];
 
     if (entry != null) {
       // Filled days open in compact Preview Mode unless explicitly launched for editing (e.g., from a reminder)
@@ -195,7 +201,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
   Future<void> _hydrateCachedHealthMetrics() async {
     final dateStr = HabitGoalHelper.formatIsoDate(_currentDate);
-    final cached = await HealthConnectService.instance.getCachedMetricsForDate(dateStr);
+    final cached =
+        await HealthConnectService.instance.getCachedMetricsForDate(dateStr);
     if (!mounted || cached.isEmpty) return;
     final merged = <String, double>{...cached, ..._healthMetrics};
     if (merged.length != _healthMetrics.length) {
@@ -291,8 +298,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     if (!mounted) return;
     if (!started) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Speech recognition unavailable or microphone permission denied.'),
+        SnackBar(
+          content: Text(context.l10n.entrySpeechUnavailable),
         ),
       );
       return;
@@ -332,7 +339,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       if (val <= 0) continue;
 
       final matchingCat = _categories
-          .where((c) => c.id == key || c.name.toLowerCase() == key.toLowerCase())
+          .where(
+              (c) => c.id == key || c.name.toLowerCase() == key.toLowerCase())
           .firstOrNull;
       final habitName = matchingCat?.name ?? key;
       normalizedHabits[habitName] = val;
@@ -350,7 +358,9 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       scores: _scores.isNotEmpty ? _scores : [3],
       scoreTimestamps: cleanTimestamps,
       paletteId: widget.palette.id,
-      notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+      notes: _notesController.text.trim().isEmpty
+          ? null
+          : _notesController.text.trim(),
       tags: _selectedActivities.toList(),
       emotions: _selectedEmotions.toList(),
       images: _images.toList(),
@@ -390,7 +400,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   Future<void> _save({bool returnToPreview = false}) async {
     if (_scores.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select at least one mood for today before saving.')),
+        SnackBar(content: Text(context.l10n.entrySelectMoodBeforeSaving)),
       );
       return;
     }
@@ -416,21 +426,23 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   }
 
   Future<void> _deleteCurrentEntry() async {
+    final l10n = context.l10n;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
     final dateStr =
         '${_currentDate.year}-${_currentDate.month.toString().padLeft(2, '0')}-${_currentDate.day.toString().padLeft(2, '0')}';
-    final formattedDate = DateFormat.yMMMd().format(_currentDate);
+    final formattedDate = DateFormat.yMMMd(localeTag).format(_currentDate);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Entry?'),
+        title: Text(l10n.entryDeleteEntryTitle),
         content: Text(
-          'Are you sure you want to delete the entry for $formattedDate? This action cannot be undone.',
+          l10n.entryDeleteEntryBody(formattedDate),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton.tonal(
             style: FilledButton.styleFrom(
@@ -438,7 +450,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               foregroundColor: Theme.of(context).colorScheme.onErrorContainer,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete'),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -475,13 +487,20 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   }
 
   void _showCustomDurationDialog(CategoryItem cat, int totalMins) {
-    final hrsController = TextEditingController(text: (totalMins ~/ 60).toString());
-    final minsController = TextEditingController(text: (totalMins % 60).toString());
+    final l10n = context.l10n;
+    final hrsController =
+        TextEditingController(text: (totalMins ~/ 60).toString());
+    final minsController =
+        TextEditingController(text: (totalMins % 60).toString());
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Custom Time: ${cat.name}'),
+        title: Text(
+          l10n.entryCustomTimeTitle(
+            CategoryDisplayHelper.localizedName(cat.name, l10n),
+          ),
+        ),
         content: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -489,10 +508,10 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               child: TextField(
                 controller: hrsController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Hours',
-                  suffixText: 'h',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: l10n.entryHoursLabel,
+                  suffixText: l10n.entryHourShort,
+                  border: const OutlineInputBorder(),
                 ),
               ),
             ),
@@ -501,10 +520,10 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               child: TextField(
                 controller: minsController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Minutes',
-                  suffixText: 'm',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: l10n.entryMinutesLabel,
+                  suffixText: l10n.entryMinuteShort,
+                  border: const OutlineInputBorder(),
                 ),
               ),
             ),
@@ -513,7 +532,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () {
@@ -526,7 +545,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               });
               Navigator.pop(ctx);
             },
-            child: const Text('Set'),
+            child: Text(l10n.entrySetButton),
           ),
         ],
       ),
@@ -544,8 +563,10 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
     final date = _currentDate;
-    final formattedDate = DateFormat.yMMMEd().format(date);
+    final formattedDate = DateFormat.yMMMEd(localeTag).format(date);
 
     return PopScope(
       canPop: true,
@@ -570,24 +591,28 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
             ),
             title: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
-              transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
+              transitionBuilder: (child, anim) =>
+                  FadeTransition(opacity: anim, child: child),
               child: Text(
                 formattedDate,
                 key: ValueKey(formattedDate),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
             ),
             actions: [
               IconButton(
                 icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: () => _navigateToDay(_currentDate.subtract(const Duration(days: 1))),
-                tooltip: 'Previous Day',
+                onPressed: () => _navigateToDay(
+                    _currentDate.subtract(const Duration(days: 1))),
+                tooltip: l10n.entryPreviousDayTooltip,
                 visualDensity: VisualDensity.compact,
               ),
               IconButton(
                 icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: () => _navigateToDay(_currentDate.add(const Duration(days: 1))),
-                tooltip: 'Next Day',
+                onPressed: () =>
+                    _navigateToDay(_currentDate.add(const Duration(days: 1))),
+                tooltip: l10n.entryNextDayTooltip,
                 visualDensity: VisualDensity.compact,
               ),
               if (!_isEditing)
@@ -599,29 +624,30 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       _isNotesPreview = false;
                     });
                   },
-                  tooltip: 'Edit Entry',
+                  tooltip: l10n.entryEditEntryTooltip,
                   visualDensity: VisualDensity.compact,
                 )
               else if (_currentEntry != null)
                 IconButton.filledTonal(
                   icon: const Icon(Icons.check_rounded, size: 20),
                   onPressed: () => _save(returnToPreview: true),
-                  tooltip: 'Done Editing',
+                  tooltip: l10n.entryDoneEditingTooltip,
                   visualDensity: VisualDensity.compact,
                 ),
               if (_currentEntry != null)
                 IconButton(
                   icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: _deleteCurrentEntry,
-                  tooltip: 'Delete Entry',
+                  tooltip: l10n.entryDeleteEntryTooltip,
                   visualDensity: VisualDensity.compact,
                 ),
             ],
           ),
           floatingActionButton: _isEditing
               ? FloatingActionButton(
-                  onPressed: () => _save(returnToPreview: _currentEntry != null),
-                  tooltip: 'Save Entry',
+                  onPressed: () =>
+                      _save(returnToPreview: _currentEntry != null),
+                  tooltip: l10n.entrySaveEntryTooltip,
                   child: const Icon(Icons.save_rounded),
                 )
               : null,
@@ -640,7 +666,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     if (velocity < -200 || dx < -56) {
                       _navigateToDay(_currentDate.add(const Duration(days: 1)));
                     } else if (velocity > 200 || dx > 56) {
-                      _navigateToDay(_currentDate.subtract(const Duration(days: 1)));
+                      _navigateToDay(
+                          _currentDate.subtract(const Duration(days: 1)));
                     }
                   },
                   child: SizedBox.expand(
@@ -680,7 +707,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                           left: 16,
                           right: 16,
                           top: 8,
-                          bottom: (_isEditing ? 84 : 16) + MediaQuery.paddingOf(context).bottom,
+                          bottom: (_isEditing ? 84 : 16) +
+                              MediaQuery.paddingOf(context).bottom,
                         ),
                         child: _isEditing
                             ? _buildEditBody(theme)
@@ -697,6 +725,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
   // ==================== COMPACT PREVIEW MODE ====================
   Widget _buildPreviewBody(ThemeData theme) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     final primaryMood = MoodScore.fromValue(_primaryScore);
     final moodColor = widget.palette.getColorForScore(_primaryScore);
 
@@ -714,14 +743,19 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       if (isEmotion) showedEmotions = true;
       if (!isEmotion) showedActivities = true;
       if (set.isNotEmpty) {
-        filledTagSections.add((title: cat.name, items: set));
+        filledTagSections.add((
+          title: CategoryDisplayHelper.localizedName(cat.name, l10n),
+          items: set,
+        ));
       }
     }
     if (!showedActivities && _selectedActivities.isNotEmpty) {
-      filledTagSections.add((title: 'Activities', items: _selectedActivities));
+      filledTagSections.add(
+          (title: l10n.defaultCategoryActivities, items: _selectedActivities));
     }
     if (!showedEmotions && _selectedEmotions.isNotEmpty) {
-      filledTagSections.add((title: 'Emotions', items: _selectedEmotions));
+      filledTagSections
+          .add((title: l10n.defaultCategoryEmotions, items: _selectedEmotions));
     }
 
     // Collect logged habits (> 0)
@@ -742,12 +776,20 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
             : (cat.unit != null && cat.unit!.trim().isNotEmpty
                 ? '${val.toInt()} ${cat.unit}'
                 : '${val.toInt()}');
-        loggedHabits.add((name: cat.name, valueText: text, isDuration: isDur));
+        loggedHabits.add((
+          name: CategoryDisplayHelper.localizedName(cat.name, l10n),
+          valueText: text,
+          isDuration: isDur,
+        ));
       }
     }
     for (final kv in _habitValues.entries) {
       if (kv.value > 0 && !seenHabitKeys.contains(kv.key.toLowerCase())) {
-        loggedHabits.add((name: kv.key, valueText: '${kv.value.toInt()}', isDuration: false));
+        loggedHabits.add((
+          name: kv.key,
+          valueText: '${kv.value.toInt()}',
+          isDuration: false
+        ));
       }
     }
 
@@ -761,7 +803,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       children: [
         // Compact Mood Summary + Spline Header
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Column(
@@ -776,14 +819,16 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
                       decoration: BoxDecoration(
                         color: moodColor.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: moodColor.withValues(alpha: 0.45)),
+                        border: Border.all(
+                            color: moodColor.withValues(alpha: 0.45)),
                       ),
                       child: Text(
-                        '${primaryMood.label} (${primaryMood.value}/5)',
+                        '${primaryMood.localizedLabel(l10n)} (${primaryMood.value}/5)',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -794,7 +839,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     if (_scores.length > 1) ...[
                       const SizedBox(width: 8),
                       Text(
-                        '${_scores.length} check-ins',
+                        l10n.entryCheckInsCount(_scores.length),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -811,7 +856,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         if (filledTagSections.isNotEmpty) ...[
           const SizedBox(height: 10),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -832,9 +878,11 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       runSpacing: 6,
                       children: filledTagSections[i].items.map((tag) {
                         return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: scheme.secondaryContainer.withValues(alpha: 0.7),
+                            color: scheme.secondaryContainer
+                                .withValues(alpha: 0.7),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -859,14 +907,15 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         if (loggedHabits.isNotEmpty) ...[
           const SizedBox(height: 10),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Habits',
+                    l10n.entryHabitsTitle,
                     style: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: scheme.onSurfaceVariant,
@@ -878,23 +927,28 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     runSpacing: 8,
                     children: loggedHabits.map((h) {
                       return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                          color: scheme.surfaceContainerHighest
+                              .withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              h.isDuration ? Icons.timer_outlined : Icons.check_circle_outline_rounded,
+                              h.isDuration
+                                  ? Icons.timer_outlined
+                                  : Icons.check_circle_outline_rounded,
                               size: 15,
                               color: scheme.primary,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               '${h.name}: ',
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                  fontSize: 12.5, fontWeight: FontWeight.w600),
                             ),
                             Text(
                               h.valueText,
@@ -925,14 +979,15 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
         if (hasNotes) ...[
           const SizedBox(height: 10),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Notes',
+                    l10n.entryNotesTitle,
                     style: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: scheme.onSurfaceVariant,
@@ -979,6 +1034,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
   // ==================== FULL EDIT MODE ====================
   Widget _buildEditBody(ThemeData theme) {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1052,14 +1108,16 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: _buildTagSectionCard(
-                title: cat.name,
+                title: CategoryDisplayHelper.localizedName(
+                    cat.name, AppLocalizations.of(context)),
                 tags: selectedList,
                 onAddTap: () => _openTagPicker(
                   cat,
                   selectedList,
                   (s) => _updateCategoryTagSelection(cat, s),
                 ),
-                onDeleteTag: (t) => setState(() => _removeTagFromCategory(cat, t)),
+                onDeleteTag: (t) =>
+                    setState(() => _removeTagFromCategory(cat, t)),
               ),
             );
           } else if (cat.type == CategoryType.counter) {
@@ -1069,9 +1127,11 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                 0.0;
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18)),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1083,15 +1143,19 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                cat.name,
-                                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                                CategoryDisplayHelper.localizedName(
+                                    cat.name, AppLocalizations.of(context)),
+                                style: theme.textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               if (cat.unit != null)
                                 Text(
                                   cat.unit!,
-                                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11),
+                                  style: TextStyle(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontSize: 11),
                                 ),
                             ],
                           ),
@@ -1103,7 +1167,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                             IconButton.filledTonal(
                               icon: const Icon(Icons.remove_rounded, size: 18),
                               visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                              constraints: const BoxConstraints(
+                                  minWidth: 32, minHeight: 32),
                               onPressed: currentVal > 0
                                   ? () => setState(() {
                                         _habitValues[cat.name] = currentVal - 1;
@@ -1112,16 +1177,19 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                                   : null,
                             ),
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
                               child: Text(
                                 '${currentVal.toInt()}',
-                                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                             ),
                             IconButton.filled(
                               icon: const Icon(Icons.add_rounded, size: 18),
                               visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                              constraints: const BoxConstraints(
+                                  minWidth: 32, minHeight: 32),
                               onPressed: () => setState(() {
                                 _habitValues[cat.name] = currentVal + 1;
                                 _habitValues.remove(cat.id);
@@ -1146,9 +1214,11 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                 0.0;
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18)),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1157,8 +1227,9 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            cat.name,
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                            CategoryDisplayHelper.localizedName(cat.name, l10n),
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.bold),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1178,12 +1249,17 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     Row(
                       children: [
                         ActionChip(
-                          label: const Text('- 1m', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          label: const Text('- 1m',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.bold)),
                           visualDensity: VisualDensity.compact,
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                           onPressed: currentVal > 0
                               ? () => setState(() {
-                                    _habitValues[cat.name] = (currentVal - 1).clamp(0, 99999).toDouble();
+                                    _habitValues[cat.name] = (currentVal - 1)
+                                        .clamp(0, 99999)
+                                        .toDouble();
                                     _habitValues.remove(cat.id);
                                   })
                               : null,
@@ -1192,18 +1268,24 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                         Expanded(
                           child: InkWell(
                             borderRadius: BorderRadius.circular(10),
-                            onTap: () => _showCustomDurationDialog(cat, currentVal.toInt()),
+                            onTap: () => _showCustomDurationDialog(
+                                cat, currentVal.toInt()),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 7),
                               decoration: BoxDecoration(
-                                border: Border.all(color: theme.colorScheme.outlineVariant),
+                                border: Border.all(
+                                    color: theme.colorScheme.outlineVariant),
                                 borderRadius: BorderRadius.circular(10),
-                                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                                color: theme.colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.4),
                               ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.edit_outlined, size: 14, color: theme.colorScheme.primary),
+                                  Icon(Icons.edit_outlined,
+                                      size: 14,
+                                      color: theme.colorScheme.primary),
                                   const SizedBox(width: 6),
                                   Text(
                                     '${currentVal ~/ 60}h ${currentVal.toInt() % 60}m',
@@ -1220,20 +1302,28 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                         ),
                         const SizedBox(width: 8),
                         ActionChip(
-                          label: const Text('+ 1m', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          label: const Text('+ 1m',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.bold)),
                           visualDensity: VisualDensity.compact,
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                           onPressed: () => setState(() {
-                            _habitValues[cat.name] = (currentVal + 1).toDouble();
+                            _habitValues[cat.name] =
+                                (currentVal + 1).toDouble();
                             _habitValues.remove(cat.id);
                           }),
                         ),
                         if (currentVal > 0) ...[
                           const SizedBox(width: 6),
                           ActionChip(
-                            label: Text('Reset', style: TextStyle(fontSize: 11, color: theme.colorScheme.error)),
+                            label: Text(l10n.entryResetButton,
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: theme.colorScheme.error)),
                             visualDensity: VisualDensity.compact,
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
                             onPressed: () => setState(() {
                               _habitValues[cat.name] = 0;
                               _habitValues.remove(cat.id);
@@ -1257,22 +1347,26 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18)),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
-                    Icon(Icons.category_outlined, color: theme.colorScheme.onSurfaceVariant, size: 28),
+                    Icon(Icons.category_outlined,
+                        color: theme.colorScheme.onSurfaceVariant, size: 28),
                     const SizedBox(height: 8),
                     Text(
-                      'No categories set up yet',
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      l10n.entryNoCategoriesTitle,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Go to Settings > Tags & Categories to import minimal templates or create your own custom categories.',
+                      l10n.entryNoCategoriesSubtitle,
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -1283,7 +1377,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
         // Notes Card (ABOVE Photos)
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Column(
@@ -1293,8 +1388,9 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Notes',
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      l10n.entryNotesTitle,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1303,20 +1399,28 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                           TextButton.icon(
                             onPressed: _toggleDictation,
                             icon: Icon(
-                              _isDictating ? Icons.stop_circle_rounded : Icons.mic_none_rounded,
+                              _isDictating
+                                  ? Icons.stop_circle_rounded
+                                  : Icons.mic_none_rounded,
                               size: 15,
-                              color: _isDictating ? theme.colorScheme.error : null,
+                              color:
+                                  _isDictating ? theme.colorScheme.error : null,
                             ),
                             label: Text(
-                              _isDictating ? 'Listening...' : 'Dictate',
+                              _isDictating
+                                  ? l10n.entryListening
+                                  : l10n.entryDictate,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: _isDictating ? theme.colorScheme.error : null,
+                                color: _isDictating
+                                    ? theme.colorScheme.error
+                                    : null,
                               ),
                             ),
                             style: TextButton.styleFrom(
                               visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 0),
                             ),
                           ),
                         TextButton.icon(
@@ -1326,16 +1430,21 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                             });
                           },
                           icon: Icon(
-                            _isNotesPreview ? Icons.edit_outlined : Icons.visibility_outlined,
+                            _isNotesPreview
+                                ? Icons.edit_outlined
+                                : Icons.visibility_outlined,
                             size: 15,
                           ),
                           label: Text(
-                            _isNotesPreview ? 'Write' : 'Preview',
+                            _isNotesPreview
+                                ? l10n.entryWrite
+                                : l10n.entryPreview,
                             style: const TextStyle(fontSize: 12),
                           ),
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 0),
                           ),
                         ),
                       ],
@@ -1348,7 +1457,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
-                        'No notes entered yet. Tap Write above to add Markdown notes.',
+                        l10n.entryNoNotesPreview,
                         style: TextStyle(
                           color: theme.colorScheme.onSurfaceVariant,
                           fontSize: 13,
@@ -1361,13 +1470,15 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.35),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: MarkdownBody(
                         data: _notesController.text,
                         selectable: true,
-                        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+                        styleSheet:
+                            MarkdownStyleSheet.fromTheme(theme).copyWith(
                           p: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
                           listBullet: theme.textTheme.bodyMedium,
                         ),
@@ -1380,13 +1491,14 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     controller: _notesController,
                     maxLines: 4,
                     decoration: InputDecoration(
-                      hintText: 'Add reflections or details...\nUse the toolbar above for formatting!',
+                      hintText: l10n.entryNotesHint,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide.none,
                       ),
                       filled: true,
-                      fillColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                      fillColor: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.4),
                       contentPadding: const EdgeInsets.all(12),
                     ),
                   ),
@@ -1427,6 +1539,7 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     CategoryItem cat,
     double currentDayVal,
   ) {
+    final l10n = context.l10n;
     final progress = HabitGoalHelper.computeProgress(
       category: cat,
       currentDayValue: currentDayVal,
@@ -1441,7 +1554,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
     String fmt(double v) {
       if (cat.type == CategoryType.duration) return _formatDuration(v.round());
-      final numStr = v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+      final numStr =
+          v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
       if (cat.unit != null && cat.unit!.trim().isNotEmpty) {
         return '$numStr ${cat.unit}';
       }
@@ -1460,12 +1574,17 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                 if (progress.isAchieved)
                   const Padding(
                     padding: EdgeInsets.only(right: 4),
-                    child: Icon(Icons.check_circle_rounded, size: 14, color: achievedColor),
+                    child: Icon(Icons.check_circle_rounded,
+                        size: 14, color: achievedColor),
                   ),
                 Text(
-                  progress.period == 'weekly' ? 'Weekly Goal' : 'Daily Goal',
+                  progress.period == 'weekly'
+                      ? l10n.entryWeeklyGoal
+                      : l10n.entryDailyGoal,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: progress.isAchieved ? achievedColor : scheme.onSurfaceVariant,
+                    color: progress.isAchieved
+                        ? achievedColor
+                        : scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1496,6 +1615,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
 
   Widget _buildHealthSummaryCard(ThemeData theme) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
     final items = <({IconData icon, String label, String value})>[];
 
     final sleepMin = _healthMetrics['sleep_minutes'];
@@ -1503,11 +1624,11 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
       final deep = _healthMetrics['deep_sleep_min'];
       final rem = _healthMetrics['rem_sleep_min'];
       final extra = (deep != null || rem != null)
-          ? ' (${deep != null ? 'D ${_formatDuration(deep.round())}' : ''}${deep != null && rem != null ? ' · ' : ''}${rem != null ? 'R ${_formatDuration(rem.round())}' : ''})'
+          ? ' (${deep != null ? '${l10n.entryHealthDeepPrefix} ${_formatDuration(deep.round())}' : ''}${deep != null && rem != null ? ' · ' : ''}${rem != null ? '${l10n.entryHealthRemPrefix} ${_formatDuration(rem.round())}' : ''})'
           : '';
       items.add((
         icon: Icons.bedtime_rounded,
-        label: 'Sleep',
+        label: l10n.entryHealthSleep,
         value: '${_formatDuration(sleepMin.round())}$extra',
       ));
     }
@@ -1515,32 +1636,32 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
     if (steps != null && steps > 0) {
       items.add((
         icon: Icons.directions_walk_rounded,
-        label: 'Steps',
-        value: NumberFormat.decimalPattern().format(steps.round()),
+        label: l10n.entryHealthSteps,
+        value: NumberFormat.decimalPattern(localeTag).format(steps.round()),
       ));
     }
     final kcal = _healthMetrics['active_kcal'];
     if (kcal != null && kcal > 0) {
       items.add((
         icon: Icons.local_fire_department_rounded,
-        label: 'Active',
-        value: '${kcal.round()} kcal',
+        label: l10n.entryHealthActive,
+        value: '${kcal.round()} ${l10n.entryKcalUnit}',
       ));
     }
     final rhr = _healthMetrics['resting_hr'];
     if (rhr != null && rhr > 0) {
       items.add((
         icon: Icons.favorite_outline_rounded,
-        label: 'Resting HR',
-        value: '${rhr.round()} bpm',
+        label: l10n.entryHealthRestingHr,
+        value: '${rhr.round()} ${l10n.entryBpmUnit}',
       ));
     }
     final hrv = _healthMetrics['hrv_rmssd_ms'];
     if (hrv != null && hrv > 0) {
       items.add((
         icon: Icons.monitor_heart_rounded,
-        label: 'HRV RMSSD',
-        value: '${hrv.toStringAsFixed(1)} ms',
+        label: l10n.entryHealthHrvRmssd,
+        value: '${hrv.toStringAsFixed(1)} ${l10n.entryMsUnit}',
       ));
     }
 
@@ -1555,10 +1676,11 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.health_and_safety_rounded, size: 16, color: scheme.primary),
+                Icon(Icons.health_and_safety_rounded,
+                    size: 16, color: scheme.primary),
                 const SizedBox(width: 6),
                 Text(
-                  'Health Summary',
+                  l10n.entryHealthSummaryTitle,
                   style: theme.textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: scheme.onSurfaceVariant,
@@ -1572,9 +1694,11 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               runSpacing: 8,
               children: items.map((item) {
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                    color:
+                        scheme.surfaceContainerHighest.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -1584,7 +1708,8 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                       const SizedBox(width: 6),
                       Text(
                         '${item.label}: ',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                       Text(
                         item.value,
@@ -1625,12 +1750,14 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
               children: [
                 Text(
                   title,
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 IconButton.filledTonal(
                   icon: const Icon(Icons.add_rounded, size: 18),
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints:
+                      const BoxConstraints(minWidth: 32, minHeight: 32),
                   onPressed: onAddTap,
                 ),
               ],
@@ -1638,8 +1765,9 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
             if (tags.isEmpty) ...[
               const SizedBox(height: 2),
               Text(
-                'No tags selected. Tap + to pick.',
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12),
+                context.l10n.entryNoTagsSelected,
+                style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant, fontSize: 12),
               ),
             ] else ...[
               const SizedBox(height: 4),
@@ -1652,8 +1780,10 @@ class _DayDetailScreenState extends State<DayDetailScreen> {
                     onDeleted: () => onDeleteTag(t),
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: -3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                    labelPadding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: -3),
                   );
                 }).toList(),
               ),

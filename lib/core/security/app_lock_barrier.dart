@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../localization/l10n_context.dart';
 
 class AppLockBarrier extends StatelessWidget {
   final VoidCallback onUnlock;
@@ -39,7 +40,7 @@ class AppLockBarrier extends StatelessWidget {
                   ),
                   const SizedBox(height: 28),
                   Text(
-                    'Pawsitive is Locked',
+                    context.l10n.setAAppLockTitle,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -47,7 +48,7 @@ class AppLockBarrier extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Biometric security is enabled to keep your personal journal and memories safe.',
+                    context.l10n.setAAppLockSubtitle,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
@@ -58,9 +59,10 @@ class AppLockBarrier extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: onUnlock,
                     icon: const Icon(Icons.lock_open_rounded),
-                    label: const Text('Unlock Now'),
+                    label: Text(context.l10n.setAAppLockUnlockButton),
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 28, vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(24),
                       ),

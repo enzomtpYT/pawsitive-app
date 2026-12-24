@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../../l10n/app_localizations.dart';
+import '../localization/locale_controller.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
@@ -27,25 +30,43 @@ class ReminderService {
 
   static const String _prefsKey = 'pawsitive_daily_reminders';
   static const String _initializedKey = 'pawsitive_reminders_initialized';
-  static const String _lastRescheduleDateKey = 'pawsitive_reminders_last_reschedule_date';
+  static const String _lastRescheduleDateKey =
+      'pawsitive_reminders_last_reschedule_date';
   static const String _streakNudgePrefKey = 'pawsitive_streak_nudge_enabled';
   static const int _streakNudgeNotificationId = 999888;
   static const String _channelId = 'pawsitive_daily_reminders';
-  static const String _channelName = 'Daily Reminders';
-  static const String _channelDescription =
-      'Reminders to log your daily mood and habits';
   static const String _iosCategoryId = 'pawsitive_mood_reminder';
+
+  static AppLocalizations _l10n() {
+    final code = LocaleController.instance.locale?.languageCode;
+    if (code != null) {
+      return lookupAppLocalizations(Locale(code == 'fr' ? 'fr' : 'en'));
+    }
+    try {
+      final sys =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      return lookupAppLocalizations(Locale(sys == 'fr' ? 'fr' : 'en'));
+    } catch (_) {
+      return lookupAppLocalizations(const Locale('en'));
+    }
+  }
+
   static const String payloadOpenToday = 'open_today';
   static const String payloadDatePrefix = 'open_date:';
   static const String payloadTimePrefix = 'open_time:';
   static const String quickMoodActionPrefix = 'quick_mood_';
 
   static const List<AndroidNotificationAction> quickMoodActions = [
-    AndroidNotificationAction('quick_mood_1', '1', showsUserInterface: false, cancelNotification: true),
-    AndroidNotificationAction('quick_mood_2', '2', showsUserInterface: false, cancelNotification: true),
-    AndroidNotificationAction('quick_mood_3', '3', showsUserInterface: false, cancelNotification: true),
-    AndroidNotificationAction('quick_mood_4', '4', showsUserInterface: false, cancelNotification: true),
-    AndroidNotificationAction('quick_mood_5', '5', showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_1', '1',
+        showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_2', '2',
+        showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_3', '3',
+        showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_4', '4',
+        showsUserInterface: false, cancelNotification: true),
+    AndroidNotificationAction('quick_mood_5', '5',
+        showsUserInterface: false, cancelNotification: true),
   ];
 
   static final List<DarwinNotificationCategory> _iosNotificationCategories = [
@@ -66,7 +87,8 @@ class ReminderService {
   /// after midnight (e.g. a 23:55 reminder tapped at 00:15) opens the exact day.
   static const int rollingHorizonDays = 30;
   static const int _maxTotalScheduledAlarmsAndroid = 240;
-  static const int _maxTotalScheduledAlarmsIos = 60; // iOS UNUserNotificationCenter caps at 64
+  static const int _maxTotalScheduledAlarmsIos =
+      60; // iOS UNUserNotificationCenter caps at 64
 
   static int get _maxTotalScheduledAlarms =>
       defaultTargetPlatform == TargetPlatform.iOS
@@ -83,8 +105,10 @@ class ReminderService {
 
   /// Parses an inline notification action ID (`quick_mood_1`..`quick_mood_5`) into score 1..5.
   static int? parseQuickMoodActionId(String? actionId) {
-    if (actionId == null || !actionId.startsWith(quickMoodActionPrefix)) return null;
-    final parsed = int.tryParse(actionId.substring(quickMoodActionPrefix.length));
+    if (actionId == null || !actionId.startsWith(quickMoodActionPrefix))
+      return null;
+    final parsed =
+        int.tryParse(actionId.substring(quickMoodActionPrefix.length));
     if (parsed == null || parsed < 1 || parsed > 5) return null;
     return parsed;
   }
@@ -99,8 +123,9 @@ class ReminderService {
     if (score == null) return null;
 
     final refNow = now ?? DateTime.now();
-    final targetDate = resolveTargetDateFromPayload(response.payload, now: refNow) ??
-        DateTime(refNow.year, refNow.month, refNow.day);
+    final targetDate =
+        resolveTargetDateFromPayload(response.payload, now: refNow) ??
+            DateTime(refNow.year, refNow.month, refNow.day);
     final dateKey = formatDateKey(targetDate);
     final nowMs = refNow.toUtc().millisecondsSinceEpoch;
     final database = db ?? LocalDatabase.instance;
@@ -152,7 +177,8 @@ class ReminderService {
   }) {
     if (!reminder.isEnabled || reminder.isDeleted) return const [];
     final today = DateTime(now.year, now.month, now.day);
-    DateTime start = DateTime(now.year, now.month, now.day, reminder.hour, reminder.minute);
+    DateTime start =
+        DateTime(now.year, now.month, now.day, reminder.hour, reminder.minute);
     if (start.isBefore(now)) {
       start = start.add(const Duration(days: 1));
     }
@@ -186,7 +212,8 @@ class ReminderService {
       '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
   /// Encodes an exact calendar date into a notification payload.
-  static String buildDatePayload(DateTime dt) => '$payloadDatePrefix${formatDateKey(dt)}';
+  static String buildDatePayload(DateTime dt) =>
+      '$payloadDatePrefix${formatDateKey(dt)}';
 
   /// Encodes a repeating fallback time (`HH:mm`) into a notification payload.
   static String buildFallbackTimePayload(int hour, int minute) =>
@@ -194,7 +221,9 @@ class ReminderService {
 
   /// Deterministic, collision-free 31-bit notification ID for a reminder's slot.
   static int occurrenceNotificationId(Reminder reminder, int slotIndex) {
-    return (((reminder.notificationId & 0x03FFFFFF) << 5) | (slotIndex & 0x1F)) & 0x7FFFFFFF;
+    return (((reminder.notificationId & 0x03FFFFFF) << 5) |
+            (slotIndex & 0x1F)) &
+        0x7FFFFFFF;
   }
 
   /// Resolves which calendar day a tapped notification belongs to:
@@ -202,7 +231,8 @@ class ReminderService {
   /// - `open_time:HH:mm` -> if tapped earlier in the day than the scheduled
   ///   time (e.g., 23:55 reminder tapped at 00:15), resolves to yesterday.
   /// - `open_today` -> today (backward compatibility).
-  static DateTime? resolveTargetDateFromPayload(String? payload, {DateTime? now}) {
+  static DateTime? resolveTargetDateFromPayload(String? payload,
+      {DateTime? now}) {
     if (payload == null || payload.isEmpty) return null;
     final ref = now ?? DateTime.now();
     final today = DateTime(ref.year, ref.month, ref.day);
@@ -296,7 +326,8 @@ class ReminderService {
       notificationCategories: _iosNotificationCategories,
     );
 
-    final InitializationSettings initializationSettings = InitializationSettings(
+    final InitializationSettings initializationSettings =
+        InitializationSettings(
       android: initializationSettingsAndroid,
       iOS: initializationSettingsDarwin,
     );
@@ -366,7 +397,8 @@ class ReminderService {
             AndroidFlutterLocalNotificationsPlugin>();
     if (androidImplementation == null) return true;
     try {
-      return await androidImplementation.canScheduleExactNotifications() ?? false;
+      return await androidImplementation.canScheduleExactNotifications() ??
+          false;
     } catch (_) {
       return false;
     }
@@ -540,7 +572,8 @@ class ReminderService {
       }
     }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_lastRescheduleDateKey, formatDateKey(DateTime.now()));
+    await prefs.setString(
+        _lastRescheduleDateKey, formatDateKey(DateTime.now()));
   }
 
   Future<void> _persistReminders(List<Reminder> reminders) async {
@@ -592,14 +625,16 @@ class ReminderService {
         location = tz.local;
       }
       final ref = now ?? DateTime.now();
-      final nudgeTime = tz.TZDateTime(location, ref.year, ref.month, ref.day, 21, 30);
+      final nudgeTime =
+          tz.TZDateTime(location, ref.year, ref.month, ref.day, 21, 30);
       if (nudgeTime.isBefore(tz.TZDateTime.now(location))) return;
 
       final exactAllowed = await canScheduleExactAlarms();
-      const androidDetails = AndroidNotificationDetails(
+      final l10n = _l10n();
+      final androidDetails = AndroidNotificationDetails(
         _channelId,
-        _channelName,
-        channelDescription: _channelDescription,
+        l10n.statCoreReminderChannelName,
+        channelDescription: l10n.statCoreReminderChannelDesc,
         importance: Importance.high,
         priority: Priority.high,
         icon: '@mipmap/ic_launcher',
@@ -616,7 +651,7 @@ class ReminderService {
         'Protect your $currentStreak-day streak',
         'Take 5 seconds to log today\'s mood before midnight.',
         nudgeTime,
-        const NotificationDetails(android: androidDetails, iOS: iosDetails),
+        NotificationDetails(android: androidDetails, iOS: iosDetails),
         androidScheduleMode: exactAllowed
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle,
@@ -668,11 +703,13 @@ class ReminderService {
     try {
       await _cancelReminderSlots(reminder);
 
-      final exactAllowed = exactAllowedOverride ?? await canScheduleExactAlarms();
+      final exactAllowed =
+          exactAllowedOverride ?? await canScheduleExactAlarms();
       final scheduleMode = exactAllowed
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle;
-      final daysToSchedule = (horizonDays ?? rollingHorizonDays).clamp(1, rollingHorizonDays);
+      final daysToSchedule =
+          (horizonDays ?? rollingHorizonDays).clamp(1, rollingHorizonDays);
       final todayLogged = todayLoggedOverride ??
           (reminder.skipIfLogged ? await _isTodayLogged() : false);
 
@@ -691,10 +728,11 @@ class ReminderService {
         todayAlreadyLogged: todayLogged,
       );
 
-      const androidDetails = AndroidNotificationDetails(
+      final l10n = _l10n();
+      final androidDetails = AndroidNotificationDetails(
         _channelId,
-        _channelName,
-        channelDescription: _channelDescription,
+        l10n.statCoreReminderChannelName,
+        channelDescription: l10n.statCoreReminderChannelDesc,
         importance: Importance.high,
         priority: Priority.high,
         icon: '@mipmap/ic_launcher',
@@ -706,7 +744,7 @@ class ReminderService {
         presentSound: true,
         categoryIdentifier: _iosCategoryId,
       );
-      const notificationDetails = NotificationDetails(
+      final notificationDetails = NotificationDetails(
         android: androidDetails,
         iOS: iosDetails,
       );
@@ -747,7 +785,8 @@ class ReminderService {
       // Cancel legacy single ID + all rolling horizon slots
       await _notificationsPlugin.cancel(reminder.notificationId);
       for (int slot = 0; slot < rollingHorizonDays; slot++) {
-        await _notificationsPlugin.cancel(occurrenceNotificationId(reminder, slot));
+        await _notificationsPlugin
+            .cancel(occurrenceNotificationId(reminder, slot));
       }
     } catch (e) {
       if (kDebugMode) {
@@ -757,11 +796,13 @@ class ReminderService {
   }
 
   /// Sends an immediate test notification assigned to [assignedDate] (default today).
-  Future<void> showTestNotification({String? message, DateTime? assignedDate}) async {
-    const androidDetails = AndroidNotificationDetails(
+  Future<void> showTestNotification(
+      {String? message, DateTime? assignedDate}) async {
+    final l10n = _l10n();
+    final androidDetails = AndroidNotificationDetails(
       _channelId,
-      _channelName,
-      channelDescription: _channelDescription,
+      l10n.statCoreReminderChannelName,
+      channelDescription: l10n.statCoreReminderChannelDesc,
       importance: Importance.high,
       priority: Priority.high,
       icon: '@mipmap/ic_launcher',
@@ -774,7 +815,7 @@ class ReminderService {
       categoryIdentifier: _iosCategoryId,
     );
 
-    const notificationDetails = NotificationDetails(
+    final notificationDetails = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -788,10 +829,13 @@ class ReminderService {
     );
   }
 
-  Future<void> applyRemoteReminders(List<Map<String, dynamic>> remoteReminders) async {
+  Future<void> applyRemoteReminders(
+      List<Map<String, dynamic>> remoteReminders) async {
     if (remoteReminders.isEmpty) return;
     final current = await getRemindersIncludingDeleted();
-    final Map<String, Reminder> reminderMap = {for (final r in current) r.id: r};
+    final Map<String, Reminder> reminderMap = {
+      for (final r in current) r.id: r
+    };
 
     for (final raw in remoteReminders) {
       final id = raw['id']?.toString() ?? '';

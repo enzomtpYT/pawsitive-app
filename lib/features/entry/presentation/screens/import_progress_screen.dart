@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../data/datasources/backup_service.dart';
 
 class ImportProgressScreen extends StatefulWidget {
@@ -33,8 +34,10 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
     try {
       final length = await widget.file.length();
       if (length > BackupService.maxImportFileBytes) {
-        throw const FormatException(
-          'Selected backup file is too large (maximum allowed size is 25 MB).',
+        throw FormatException(
+          mounted
+              ? context.l10n.entryImportFileTooLarge
+              : 'Selected backup file is too large (maximum allowed size is 25 MB).',
         );
       }
       final content = await widget.file.readAsString();
@@ -76,21 +79,21 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.check_circle_rounded, color: Colors.green),
-            SizedBox(width: 10),
-            Text('Import Complete'),
+            const Icon(Icons.check_circle_rounded, color: Colors.green),
+            const SizedBox(width: 10),
+            Text(context.l10n.entryImportCompleteTitle),
           ],
         ),
-        content: Text('Successfully imported $count entries!'),
+        content: Text(context.l10n.entryImportSuccessCount(count)),
         actions: [
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx); // Close dialog
               Navigator.pop(context); // Close ImportProgressScreen
             },
-            child: const Text('OK'),
+            child: Text(context.l10n.entryOkButton),
           ),
         ],
       ),
@@ -106,7 +109,7 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
       canPop: _isFinished || _errorMessage != null,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Import data'),
+          title: Text(context.l10n.entryImportDataTitle),
           automaticallyImplyLeading: _isFinished || _errorMessage != null,
         ),
         body: Center(
@@ -116,22 +119,26 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.error_outline_rounded, color: Colors.red, size: 48),
+                      const Icon(Icons.error_outline_rounded,
+                          color: Colors.red, size: 48),
                       const SizedBox(height: 16),
                       Text(
-                        'Import Failed',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        context.l10n.entryImportFailedTitle,
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         _errorMessage!,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
+                        style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 13),
                       ),
                       const SizedBox(height: 24),
                       FilledButton(
                         onPressed: () => Navigator.pop(context),
-                        child: const Text('Back to Settings'),
+                        child: Text(context.l10n.entryBackToSettings),
                       ),
                     ],
                   )
@@ -146,8 +153,10 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
                           height: 6,
                           child: LinearProgressIndicator(
                             value: progress,
-                            backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                            valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                            backgroundColor:
+                                theme.colorScheme.surfaceContainerHighest,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                                theme.colorScheme.primary),
                           ),
                         ),
                       ),
@@ -155,7 +164,9 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
 
                       // Item count "$current / $total"
                       Text(
-                        _total > 0 ? '$_current / $_total' : 'Reading file...',
+                        _total > 0
+                            ? '$_current / $_total'
+                            : context.l10n.entryReadingFile,
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -167,7 +178,9 @@ class _ImportProgressScreenState extends State<ImportProgressScreen> {
                       // Status label
                       Center(
                         child: Text(
-                          _isFinished ? 'Finished!' : 'Importing data',
+                          _isFinished
+                              ? context.l10n.entryFinished
+                              : context.l10n.entryImportingData,
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,

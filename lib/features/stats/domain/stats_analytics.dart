@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/widgets.dart';
 import '../../../core/network/telemetry_service.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../entry/domain/models/category_item.dart';
 import '../../entry/domain/models/day_entry.dart';
 
@@ -12,6 +14,13 @@ extension StatsTimeRangeX on StatsTimeRange {
         StatsTimeRange.days90 => '90D',
         StatsTimeRange.year1 => '1Y',
         StatsTimeRange.all => 'All',
+      };
+
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        StatsTimeRange.days30 => l10n.statRange30d,
+        StatsTimeRange.days90 => l10n.statRange90d,
+        StatsTimeRange.year1 => l10n.statRange1y,
+        StatsTimeRange.all => l10n.statRangeAll,
       };
 
   int? get trailingDays => switch (this) {
@@ -28,6 +37,11 @@ extension RecapPeriodX on RecapPeriod {
   String get label => switch (this) {
         RecapPeriod.weekly => 'Weekly',
         RecapPeriod.monthly => 'Monthly',
+      };
+
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        RecapPeriod.weekly => l10n.statRecapWeekly,
+        RecapPeriod.monthly => l10n.statRecapMonthly,
       };
 
   int get days => switch (this) {
@@ -140,7 +154,8 @@ class DriverImpactMetric {
   });
 
   bool get isLowSample => count < StatsAnalytics.lowSampleThreshold;
-  bool get isNextDayLowSample => nextDayCount < StatsAnalytics.lowSampleThreshold;
+  bool get isNextDayLowSample =>
+      nextDayCount < StatsAnalytics.lowSampleThreshold;
 }
 
 class HabitDosageTier {
@@ -585,8 +600,7 @@ class StatsAnalytics {
 
     return entries.where((entry) {
       if (hasTagFilter) {
-        final entryTags =
-            entry.tags.map((t) => t.trim().toLowerCase()).toSet();
+        final entryTags = entry.tags.map((t) => t.trim().toLowerCase()).toSet();
         if (singleTag != null &&
             singleTag.isNotEmpty &&
             !entryTags.contains(singleTag)) {
@@ -1105,8 +1119,8 @@ class StatsAnalytics {
         }
       }
 
-      final avg = withScores.fold<double>(0, (a, b) => a + b) /
-          withScores.length;
+      final avg =
+          withScores.fold<double>(0, (a, b) => a + b) / withScores.length;
       final r = computePearsonR(presence, allScores);
       final pVal = computeWelchTTestPValue(withScores, withoutScores) ??
           computePearsonPValue(r, entries.length);
@@ -1220,7 +1234,8 @@ class StatsAnalytics {
       ];
       final windowKeys = <String, ({String name, bool isEmotion})>{};
       for (final we in windowEntries) {
-        for (final t in we.tags.map((s) => s.trim()).where((s) => s.isNotEmpty)) {
+        for (final t
+            in we.tags.map((s) => s.trim()).where((s) => s.isNotEmpty)) {
           windowKeys['tag::$t'] = (name: t, isEmotion: false);
         }
         for (final em
@@ -1396,24 +1411,22 @@ class StatsAnalytics {
       }
     }
 
-    final pairs = pairMap.values
-        .where((p) => p.count >= minCoOccurrences)
-        .map((p) {
-          final avg = p.sum / p.count;
-          return TagCoOccurrencePair(
-            tagA: p.a,
-            tagB: p.b,
-            count: p.count,
-            avgMood: avg,
-            delta: avg - baseline,
-          );
-        })
-        .toList()
-      ..sort((a, b) {
-        final cmpCount = b.count.compareTo(a.count);
-        if (cmpCount != 0) return cmpCount;
-        return b.avgMood.compareTo(a.avgMood);
-      });
+    final pairs =
+        pairMap.values.where((p) => p.count >= minCoOccurrences).map((p) {
+      final avg = p.sum / p.count;
+      return TagCoOccurrencePair(
+        tagA: p.a,
+        tagB: p.b,
+        count: p.count,
+        avgMood: avg,
+        delta: avg - baseline,
+      );
+    }).toList()
+          ..sort((a, b) {
+            final cmpCount = b.count.compareTo(a.count);
+            if (cmpCount != 0) return cmpCount;
+            return b.avgMood.compareTo(a.avgMood);
+          });
 
     return pairs.take(limit).toList();
   }
@@ -1471,8 +1484,8 @@ class StatsAnalytics {
         id: c.id,
         name: c.name,
         type: c.type,
-        unit:
-            c.unit?.trim() ?? (c.type == CategoryType.duration ? 'min' : 'count'),
+        unit: c.unit?.trim() ??
+            (c.type == CategoryType.duration ? 'min' : 'count'),
         goalValue: c.hasGoal ? c.goalValue : null,
         goalPeriod: c.hasGoal ? c.goalPeriod : null,
       ));
@@ -1611,8 +1624,7 @@ class StatsAnalytics {
             tiers.add(HabitDosageTier(
               label: formatHabitValue(v, desc.type, desc.unit),
               count: sub.length,
-              avgMood:
-                  sub.fold<double>(0, (a, d) => a + d.mood) / sub.length,
+              avgMood: sub.fold<double>(0, (a, d) => a + d.mood) / sub.length,
             ));
           }
         } else {
@@ -1626,8 +1638,7 @@ class StatsAnalytics {
             tiers.add(HabitDosageTier(
               label: '≤${formatHabitValue(q1, desc.type, desc.unit)}',
               count: low.length,
-              avgMood:
-                  low.fold<double>(0, (a, d) => a + d.mood) / low.length,
+              avgMood: low.fold<double>(0, (a, d) => a + d.mood) / low.length,
             ));
           }
           if (mid.isNotEmpty) {
@@ -1635,16 +1646,14 @@ class StatsAnalytics {
               label:
                   '${formatHabitValue(q1, desc.type, desc.unit)}–${formatHabitValue(q2, desc.type, desc.unit)}',
               count: mid.length,
-              avgMood:
-                  mid.fold<double>(0, (a, d) => a + d.mood) / mid.length,
+              avgMood: mid.fold<double>(0, (a, d) => a + d.mood) / mid.length,
             ));
           }
           if (high.isNotEmpty) {
             tiers.add(HabitDosageTier(
               label: '>${formatHabitValue(q2, desc.type, desc.unit)}',
               count: high.length,
-              avgMood:
-                  high.fold<double>(0, (a, d) => a + d.mood) / high.length,
+              avgMood: high.fold<double>(0, (a, d) => a + d.mood) / high.length,
             ));
           }
         }
@@ -1896,6 +1905,7 @@ class StatsAnalytics {
     List<CategoryItem> categories = const [],
     List<DailyHeartRatePoint> dailyHr = const [],
     DateTime? referenceDate,
+    AppLocalizations? l10n,
   }) {
     final active = activeSortedEntries(allSortedEntries);
     final ref = referenceDate ?? DateTime.now();
@@ -1978,8 +1988,7 @@ class StatsAnalytics {
       current,
       minSamples: period == RecapPeriod.weekly ? 1 : 2,
     );
-    final topPositive =
-        drivers.where((d) => d.delta > 0.05).take(3).toList();
+    final topPositive = drivers.where((d) => d.delta > 0.05).take(3).toList();
     final topNegative = drivers
         .where((d) => d.delta < -0.05)
         .toList()
@@ -1993,8 +2002,7 @@ class StatsAnalytics {
       days,
       referenceDate: refDay,
     );
-    final goalHabits =
-        habits.where((h) => h.goalHitPct != null).toList();
+    final goalHabits = habits.where((h) => h.goalHitPct != null).toList();
     final goalHitRate = goalHabits.isNotEmpty
         ? goalHabits.fold<double>(0, (a, h) => a + h.goalHitPct!) /
             goalHabits.length
@@ -2007,11 +2015,13 @@ class StatsAnalytics {
     final hrvCorr =
         healthCorrs.where((c) => c.metricKey == 'hrv_rmssd_ms').firstOrNull;
 
-    final avgSleep =
-        (sleepCorr != null && sleepCorr.sampleCount > 0) ? sleepCorr.avgValue : null;
+    final avgSleep = (sleepCorr != null && sleepCorr.sampleCount > 0)
+        ? sleepCorr.avgValue
+        : null;
     final avgHrv =
         (hrvCorr != null && hrvCorr.sampleCount > 0) ? hrvCorr.avgValue : null;
 
+    final loc = l10n ?? lookupAppLocalizations(const Locale('en'));
     final noteParts = <String>[];
     if (avgSleep != null) {
       final h = avgSleep.round() ~/ 60;
@@ -2020,13 +2030,13 @@ class StatsAnalytics {
       final rStr = sleepCorr?.pearsonR != null
           ? ' (r=${sleepCorr!.pearsonR! >= 0 ? '+' : ''}${sleepCorr.pearsonR!.toStringAsFixed(2)})'
           : '';
-      noteParts.add('Avg sleep $sleepStr$rStr');
+      noteParts.add(loc.statRecapAvgSleep(sleepStr, rStr));
     }
     if (avgHrv != null) {
       final rStr = hrvCorr?.pearsonR != null
           ? ' (r=${hrvCorr!.pearsonR! >= 0 ? '+' : ''}${hrvCorr.pearsonR!.toStringAsFixed(2)})'
           : '';
-      noteParts.add('HRV ${avgHrv.round()} ms$rStr');
+      noteParts.add(loc.statRecapHrvNote(avgHrv.round(), rStr));
     }
 
     return RecapDigest(
@@ -2090,7 +2100,8 @@ class StatsAnalytics {
     }
 
     // Align the end of the last column to Sunday of the current week
-    final endSunday = today.add(Duration(days: DateTime.sunday - today.weekday));
+    final endSunday =
+        today.add(Duration(days: DateTime.sunday - today.weekday));
     final startMonday = endSunday.subtract(Duration(days: weeks * 7 - 1));
 
     final cells = <HeatmapDayCell>[];
@@ -2129,7 +2140,8 @@ class StatsAnalytics {
     var value = raw;
     final trimmedLeft = value.trimLeft();
     final startsDangerous = _csvFormulaTriggers.contains(value[0]) ||
-        (trimmedLeft.isNotEmpty && _csvFormulaTriggers.contains(trimmedLeft[0]));
+        (trimmedLeft.isNotEmpty &&
+            _csvFormulaTriggers.contains(trimmedLeft[0]));
     if (startsDangerous) {
       value = "'$value";
     }
@@ -2170,9 +2182,8 @@ class StatsAnalytics {
 
     for (final e in entries) {
       if (e.isDeleted) continue;
-      final habitsStr = e.habits.entries
-          .map((kv) => '${kv.key}:${kv.value}')
-          .join('; ');
+      final habitsStr =
+          e.habits.entries.map((kv) => '${kv.key}:${kv.value}').join('; ');
       final sleep = e.healthMetrics['sleep_minutes'];
       final steps = e.healthMetrics['steps'];
       final hrv = e.healthMetrics['hrv_rmssd_ms'];

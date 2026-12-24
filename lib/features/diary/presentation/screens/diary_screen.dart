@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/localization/l10n_context.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../entry/domain/models/mood_score.dart';
 import '../../../entry/domain/models/day_entry.dart';
 import '../../../entry/presentation/extensions/mood_palette_ui.dart';
@@ -66,10 +68,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
     }
     return isDescending
         ? entries
-        : (List<DayEntry>.from(entries)..sort((a, b) => b.date.compareTo(a.date)));
+        : (List<DayEntry>.from(entries)
+          ..sort((a, b) => b.date.compareTo(a.date)));
   }
 
-  List<DayEntry> _applyFilters(List<DayEntry> sorted) {
+  List<DayEntry> _applyFilters(List<DayEntry> sorted, String localeTag) {
     final q = _searchQuery.trim().toLowerCase();
     return sorted.where((entry) {
       if (_selectedScoreFilter != null &&
@@ -78,21 +81,28 @@ class _DiaryScreenState extends State<DiaryScreen> {
         return false;
       }
       if (_selectedTagFilter != null &&
-          !entry.tags.any((t) => t.toLowerCase() == _selectedTagFilter!.toLowerCase())) {
+          !entry.tags.any(
+              (t) => t.toLowerCase() == _selectedTagFilter!.toLowerCase())) {
         return false;
       }
       if (_selectedEmotionFilter != null &&
-          !entry.emotions.any((e) => e.toLowerCase() == _selectedEmotionFilter!.toLowerCase())) {
+          !entry.emotions.any((e) =>
+              e.toLowerCase() == _selectedEmotionFilter!.toLowerCase())) {
         return false;
       }
       if (q.isNotEmpty) {
         final dateObj = DateTime.tryParse(entry.date);
-        final formattedDate = dateObj != null ? DateFormat.yMMMEd().format(dateObj).toLowerCase() : '';
+        final formattedDate = dateObj != null
+            ? DateFormat.yMMMEd(localeTag).format(dateObj).toLowerCase()
+            : '';
         final inNotes = (entry.notes ?? '').toLowerCase().contains(q);
-        final inDate = entry.date.toLowerCase().contains(q) || formattedDate.contains(q);
+        final inDate =
+            entry.date.toLowerCase().contains(q) || formattedDate.contains(q);
         final inTags = entry.tags.any((t) => t.toLowerCase().contains(q));
-        final inEmotions = entry.emotions.any((e) => e.toLowerCase().contains(q));
-        final inHabits = entry.habits.keys.any((h) => h.toLowerCase().contains(q));
+        final inEmotions =
+            entry.emotions.any((e) => e.toLowerCase().contains(q));
+        final inHabits =
+            entry.habits.keys.any((h) => h.toLowerCase().contains(q));
         if (!inNotes && !inDate && !inTags && !inEmotions && !inHabits) {
           return false;
         }
@@ -108,12 +118,22 @@ class _DiaryScreenState extends State<DiaryScreen> {
     return value.toStringAsFixed(1);
   }
 
+  String _localizedMoodLabel(AppLocalizations l10n, MoodScore mood) =>
+      switch (mood) {
+        MoodScore.veryBad => l10n.setBMoodVeryBad,
+        MoodScore.bad => l10n.setBMoodBad,
+        MoodScore.neutral => l10n.setBMoodNeutral,
+        MoodScore.good => l10n.setBMoodGood,
+        MoodScore.veryGood => l10n.setBMoodVeryGood,
+      };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
     final sortedEntries = _getSortedEntries();
-    final filteredEntries = _applyFilters(sortedEntries);
+    final filteredEntries = _applyFilters(sortedEntries, localeTag);
 
     // Collect distinct tags and emotions for quick filter chips
     final allTags = <String>{};
@@ -122,7 +142,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
       allTags.addAll(e.tags);
       allEmotions.addAll(e.emotions);
     }
-    final sortedTags = allTags.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final sortedTags = allTags.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     final sortedEmotions = allEmotions.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
@@ -134,7 +155,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Diary & History'),
+        title: Text(context.l10n.setBDiaryTitle),
         actions: [
           IconButton(
             icon: Icon(
@@ -142,7 +163,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   ? Icons.filter_list_off_rounded
                   : Icons.filter_list_rounded,
             ),
-            tooltip: _showFilters ? 'Hide filters' : 'Filter entries',
+            tooltip: _showFilters
+                ? context.l10n.setBHideFilters
+                : context.l10n.setBFilterEntries,
             onPressed: () => setState(() => _showFilters = !_showFilters),
           ),
         ],
@@ -156,12 +179,12 @@ class _DiaryScreenState extends State<DiaryScreen> {
               controller: _searchController,
               onChanged: (val) => setState(() => _searchQuery = val),
               decoration: InputDecoration(
-                hintText: 'Search notes, tags, emotions, dates...',
+                hintText: context.l10n.setBSearchDiaryHint,
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear_rounded, size: 18),
-                        tooltip: 'Clear search',
+                        tooltip: context.l10n.setBClearSearch,
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
@@ -169,13 +192,15 @@ class _DiaryScreenState extends State<DiaryScreen> {
                       )
                     : null,
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
                 ),
                 filled: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                fillColor:
+                    scheme.surfaceContainerHighest.withValues(alpha: 0.45),
               ),
             ),
           ),
@@ -193,11 +218,13 @@ class _DiaryScreenState extends State<DiaryScreen> {
                     child: FilterChip(
                       selected: _selectedScoreFilter == mood.value,
                       label: Text(
-                        '${mood.value} · ${mood.label}',
+                        '${mood.value} · ${_localizedMoodLabel(context.l10n, mood)}',
                         style: const TextStyle(fontSize: 12),
                       ),
                       visualDensity: VisualDensity.compact,
-                      selectedColor: widget.palette.getColorForScore(mood.value).withValues(alpha: 0.25),
+                      selectedColor: widget.palette
+                          .getColorForScore(mood.value)
+                          .withValues(alpha: 0.25),
                       onSelected: (selected) {
                         setState(() {
                           _selectedScoreFilter = selected ? mood.value : null;
@@ -209,7 +236,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 if (_hasActiveFilters)
                   ActionChip(
                     avatar: const Icon(Icons.close_rounded, size: 15),
-                    label: const Text('Clear', style: TextStyle(fontSize: 12)),
+                    label: Text(context.l10n.setBClear,
+                        style: const TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
                     onPressed: _clearFilters,
                   ),
@@ -218,7 +246,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
           ),
 
           // Expandable Tag & Emotion Filter Bar
-          if (_showFilters && (sortedEmotions.isNotEmpty || sortedTags.isNotEmpty))
+          if (_showFilters &&
+              (sortedEmotions.isNotEmpty || sortedTags.isNotEmpty))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Column(
@@ -226,7 +255,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 children: [
                   if (sortedEmotions.isNotEmpty) ...[
                     Text(
-                      'Emotions',
+                      context.l10n.defaultCategoryEmotions,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                         fontWeight: FontWeight.bold,
@@ -243,10 +272,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
                           final em = sortedEmotions[idx];
                           return FilterChip(
                             selected: _selectedEmotionFilter == em,
-                            label: Text(em, style: const TextStyle(fontSize: 11.5)),
+                            label: Text(em,
+                                style: const TextStyle(fontSize: 11.5)),
                             visualDensity: VisualDensity.compact,
-                            onSelected: (sel) =>
-                                setState(() => _selectedEmotionFilter = sel ? em : null),
+                            onSelected: (sel) => setState(
+                                () => _selectedEmotionFilter = sel ? em : null),
                           );
                         },
                       ),
@@ -255,7 +285,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   if (sortedTags.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Tags',
+                      context.l10n.setBTags,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                         fontWeight: FontWeight.bold,
@@ -272,10 +302,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
                           final tag = sortedTags[idx];
                           return FilterChip(
                             selected: _selectedTagFilter == tag,
-                            label: Text(tag, style: const TextStyle(fontSize: 11.5)),
+                            label: Text(tag,
+                                style: const TextStyle(fontSize: 11.5)),
                             visualDensity: VisualDensity.compact,
-                            onSelected: (sel) =>
-                                setState(() => _selectedTagFilter = sel ? tag : null),
+                            onSelected: (sel) => setState(
+                                () => _selectedTagFilter = sel ? tag : null),
                           );
                         },
                       ),
@@ -291,7 +322,10 @@ class _DiaryScreenState extends State<DiaryScreen> {
               child: Row(
                 children: [
                   Text(
-                    'Showing ${filteredEntries.length} of ${sortedEntries.length} entries',
+                    context.l10n.setBShowingEntries(
+                      filteredEntries.length,
+                      sortedEntries.length,
+                    ),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -319,8 +353,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
                           const SizedBox(height: 10),
                           Text(
                             _hasActiveFilters
-                                ? 'No diary entries match your current filters.'
-                                : 'No diary entries logged yet.',
+                                ? context.l10n.setBNoDiaryMatchFilters
+                                : context.l10n.setBNoDiaryEntries,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyLarge?.copyWith(
                               color: scheme.onSurfaceVariant,
@@ -330,8 +364,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
                             const SizedBox(height: 12),
                             OutlinedButton.icon(
                               onPressed: _clearFilters,
-                              icon: const Icon(Icons.clear_all_rounded, size: 18),
-                              label: const Text('Clear Filters'),
+                              icon:
+                                  const Icon(Icons.clear_all_rounded, size: 18),
+                              label: Text(context.l10n.setBClearFilters),
                             ),
                           ],
                         ],
@@ -341,10 +376,12 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 : Builder(
                     builder: (context) {
                       final showOnThisDay = !_hasActiveFilters &&
-                          StatsAnalytics.findOnThisDayEntries(widget.entries).isNotEmpty;
+                          StatsAnalytics.findOnThisDayEntries(widget.entries)
+                              .isNotEmpty;
                       final headerOffset = showOnThisDay ? 1 : 0;
                       return ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
                         itemCount: filteredEntries.length + headerOffset,
                         itemBuilder: (context, idx) {
                           if (showOnThisDay && idx == 0) {
@@ -366,11 +403,14 @@ class _DiaryScreenState extends State<DiaryScreen> {
                             );
                           }
                           final entry = filteredEntries[idx - headerOffset];
-                          final dateObj = DateTime.tryParse(entry.date) ?? DateTime.now();
+                          final dateObj =
+                              DateTime.tryParse(entry.date) ?? DateTime.now();
                           final mood = MoodScore.fromValue(entry.score);
-                          final scores =
-                              entry.scores.isNotEmpty ? entry.scores : <int>[entry.score];
-                          final color = widget.palette.getColorForScore(entry.score);
+                          final scores = entry.scores.isNotEmpty
+                              ? entry.scores
+                              : <int>[entry.score];
+                          final color =
+                              widget.palette.getColorForScore(entry.score);
                           final gradientColors = scores
                               .map((s) => widget.palette.getColorForScore(s))
                               .toList();
@@ -378,7 +418,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
                               ? gradientColors[gradientColors.length ~/ 2]
                               : color;
                           final onMoodColor =
-                              DayCellWidget.contrastTextColorFor(primaryBgColor);
+                              DayCellWidget.contrastTextColorFor(
+                                  primaryBgColor);
                           final activeHabits = entry.habits.entries
                               .where((h) => h.value > 0)
                               .toList();
@@ -401,7 +442,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
                                           alignment: Alignment.center,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
-                                            color: gradientColors.length == 1 ? color : null,
+                                            color: gradientColors.length == 1
+                                                ? color
+                                                : null,
                                             gradient: gradientColors.length > 1
                                                 ? LinearGradient(
                                                     colors: gradientColors,
@@ -419,160 +462,180 @@ class _DiaryScreenState extends State<DiaryScreen> {
                                             ),
                                           ),
                                         ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        DateFormat.yMMMEd().format(dateObj),
-                                        style: theme.textTheme.titleMedium?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: color.withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        mood.label,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (entry.notes != null && entry.notes!.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  MarkdownBody(
-                                    data: entry.notes!,
-                                    styleSheet: markdownStyleSheet,
-                                  ),
-                                ],
-                                if (entry.emotions.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    children: entry.emotions.map((emotion) {
-                                      return Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: scheme.tertiaryContainer.withValues(alpha: 0.7),
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          emotion,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: scheme.onTertiaryContainer,
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            DateFormat.yMMMEd(localeTag)
+                                                .format(dateObj),
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ],
-                                if (entry.tags.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    children: entry.tags.map((tag) {
-                                      return Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: scheme.surfaceContainerHighest,
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          tag,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: scheme.onSurfaceVariant,
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                color.withValues(alpha: 0.15),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
                                           ),
-                                        ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ],
-                                if (activeHabits.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    children: activeHabits.map((h) {
-                                      return Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: scheme.primaryContainer.withValues(alpha: 0.55),
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          '${h.key}: ${_formatHabitValue(h.value)}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: scheme.onPrimaryContainer,
-                                          ),
-                                        ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ],
-                                if (entry.images.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                    height: 64,
-                                    child: ListView.separated(
-                                      scrollDirection: Axis.horizontal,
-                                      itemCount: entry.images.length,
-                                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                                      itemBuilder: (ctx, imgIdx) {
-                                        return ClipRRect(
-                                          borderRadius: BorderRadius.circular(8),
-                                          child: SizedBox(
-                                            width: 64,
-                                            height: 64,
-                                            child: PhotoMemoryImage(
-                                              imgPath: entry.images[imgIdx],
-                                              fit: BoxFit.cover,
-                                              cacheWidth: thumbCachePx,
-                                              errorWidget: Container(
-                                                color: scheme.surfaceContainerHighest,
-                                                child: Icon(
-                                                  Icons.broken_image_outlined,
-                                                  size: 20,
-                                                  color: scheme.onSurfaceVariant,
-                                                ),
-                                              ),
+                                          child: Text(
+                                            _localizedMoodLabel(
+                                                context.l10n, mood),
+                                            style: TextStyle(
+                                              color: color,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
                                             ),
                                           ),
-                                        );
-                                      },
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ],
-                              ],
+                                    if (entry.notes != null &&
+                                        entry.notes!.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      MarkdownBody(
+                                        data: entry.notes!,
+                                        styleSheet: markdownStyleSheet,
+                                      ),
+                                    ],
+                                    if (entry.emotions.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: entry.emotions.map((emotion) {
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: scheme.tertiaryContainer
+                                                  .withValues(alpha: 0.7),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              emotion,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color:
+                                                    scheme.onTertiaryContainer,
+                                              ),
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ],
+                                    if (entry.tags.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: entry.tags.map((tag) {
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: scheme
+                                                  .surfaceContainerHighest,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              tag,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ],
+                                    if (activeHabits.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: activeHabits.map((h) {
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: scheme.primaryContainer
+                                                  .withValues(alpha: 0.55),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              '${h.key}: ${_formatHabitValue(h.value)}',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color:
+                                                    scheme.onPrimaryContainer,
+                                              ),
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ],
+                                    if (entry.images.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      SizedBox(
+                                        height: 64,
+                                        child: ListView.separated(
+                                          scrollDirection: Axis.horizontal,
+                                          itemCount: entry.images.length,
+                                          separatorBuilder: (_, __) =>
+                                              const SizedBox(width: 8),
+                                          itemBuilder: (ctx, imgIdx) {
+                                            return ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              child: SizedBox(
+                                                width: 64,
+                                                height: 64,
+                                                child: PhotoMemoryImage(
+                                                  imgPath: entry.images[imgIdx],
+                                                  fit: BoxFit.cover,
+                                                  cacheWidth: thumbCachePx,
+                                                  errorWidget: Container(
+                                                    color: scheme
+                                                        .surfaceContainerHighest,
+                                                    child: Icon(
+                                                      Icons
+                                                          .broken_image_outlined,
+                                                      size: 20,
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      );
-                    },
+                          );
+                        },
                       );
                     },
                   ),

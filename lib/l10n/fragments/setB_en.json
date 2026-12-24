@@ -1,0 +1,307 @@
+{
+  "setBBiometricsUnavailable": "Biometrics unavailable on this device.",
+  "setBAuthReasonEnable": "Authenticate to enable Pawsitive app lock",
+  "setBAuthFailedNotEnabled": "Authentication failed. App lock was not enabled.",
+  "setBAuthReasonDisable": "Authenticate to disable Pawsitive app lock",
+  "setBAuthFailedRemainsEnabled": "Authentication failed. App lock remains enabled.",
+  "setBLockEnabled": "Biometric App Lock enabled",
+  "setBLockDisabled": "Biometric App Lock disabled",
+  "setBPrivacyEnabledIos": "App Switcher privacy screen enabled",
+  "setBScreenshotsBlocked": "Screenshots & Recents preview blocked",
+  "setBPrivacyDisabledIos": "App Switcher privacy screen disabled",
+  "setBScreenshotsAllowed": "Screenshots & Recents preview allowed",
+  "setBHealthInstallUpdate": "Please install or update Health Connect from the Play Store",
+  "setBHealthNotAvailable": "{platform} is not available on this device",
+  "@setBHealthNotAvailable": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBHealthPermissionsDenied": "{platform} permissions were not granted",
+  "@setBHealthPermissionsDenied": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBHealthAutoImportDisabled": "{platform} auto-import disabled",
+  "@setBHealthAutoImportDisabled": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBHealthImported": "Imported {daysWithData}d from {platform} ({entriesUpdated} updated)",
+  "@setBHealthImported": {
+    "placeholders": {
+      "daysWithData": {
+        "type": "int"
+      },
+      "platform": {
+        "type": "String"
+      },
+      "entriesUpdated": {
+        "type": "int"
+      }
+    }
+  },
+  "setBHealthNoRecords": "No {platform} records found in last {days} days",
+  "@setBHealthNoRecords": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "setBHealthReadFailed": "Failed to read {platform} data",
+  "@setBHealthReadFailed": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "setBImportHistoryTitle": "Import health history",
+  "setBLast7Days": "Last 7 days",
+  "setBLast30Days": "Last 30 days",
+  "setBLast30DaysHint": "Recommended for first sync",
+  "setBLast90Days": "Last 90 days",
+  "setBLast90DaysHint": "Backfill 3 months of sleep, steps & HR",
+  "setBHealthUpdateRequired": "Health Connect app update required",
+  "setBHealthDescIos": "Apple Health syncs steps, sleep & heart rate on iPhone",
+  "setBHealthDescAndroid": "Health Connect is not installed on this Android device",
+  "setBHealthOptIn": "Opt in to import sleep, steps & resting heart rate",
+  "setBHealthReady": "Enabled · Tap Sync now to import",
+  "setBHealthLastImport": "Last import {dateTime}",
+  "@setBHealthLastImport": {
+    "placeholders": {
+      "dateTime": {
+        "type": "String"
+      }
+    }
+  },
+  "setBThemeSystem": "System",
+  "setBThemeLight": "Light",
+  "setBThemeDark": "Dark",
+  "setBThemeAmoled": "AMOLED",
+  "setBNotConfigured": "Not configured",
+  "setBConfiguredNeverSynced": "Configured · Never synced",
+  "setBSyncedAt": "Synced {dateTime}",
+  "@setBSyncedAt": {
+    "placeholders": {
+      "dateTime": {
+        "type": "String"
+      }
+    }
+  },
+  "setBPersonalization": "Personalization",
+  "setBDailyReminders": "Daily Reminders",
+  "setBActiveReminders": "{count, plural, =1{1 active reminder} other{{count} active reminders}}",
+  "@setBActiveReminders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "setBOff": "Off",
+  "setBSyncSecurity": "Sync & Security",
+  "setBVaultUnlocked": "Unlocked",
+  "setBVaultLocked": "Locked · Tap to unlock",
+  "setBVaultOff": "Off · Tap to encrypt sync",
+  "setBE2ee": "End-to-End Encryption",
+  "setBTokensSessions": "Tokens & Sessions",
+  "setBTokensSessionsSubtitle": "API keys, OAuth2 apps, active devices",
+  "setBBiometricLock": "Biometric App Lock",
+  "setBBiometricLockSubtitle": "Require fingerprint or Face ID on launch",
+  "setBPrivacyScreen": "App Switcher Privacy Screen",
+  "setBBlockScreenshots": "Block Screenshots",
+  "setBPrivacyScreenSubtitleIos": "Hide journal content in iOS app switcher",
+  "setBBlockScreenshotsSubtitle": "Hide sensitive entries in Recents & screenshots",
+  "setBData": "Data",
+  "setBImportHealthData": "Import health data",
+  "setBImportHealthDataSubtitle": "Tap to choose 7, 30, or 90 days",
+  "setBSyncNow": "Sync now",
+  "setBBackupRestore": "Backup & Restore",
+  "setBBackupRestoreSubtitle": "Export encrypted or plaintext JSON archives",
+  "setBCheckingServer": "Checking server...",
+  "setBOfflineMode": "Offline / Standalone Mode",
+  "setBServerMatched": "Server v{version} · Matched",
+  "@setBServerMatched": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setBServerCompatible": "Server v{version} · Compatible",
+  "@setBServerCompatible": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setBServerMismatched": "Server v{version} · Update App",
+  "@setBServerMismatched": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setBAppVersion": "App v{version} ({build})",
+  "@setBAppVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "setBProtocol": "Protocol v{protocol}",
+  "@setBProtocol": {
+    "placeholders": {
+      "protocol": {
+        "type": "String"
+      }
+    }
+  },
+  "setBDaysDaily": "Daily",
+  "setBDaysWeekdays": "Weekdays",
+  "setBDaysWeekends": "Weekends",
+  "setBWeekdayMon": "Mon",
+  "setBWeekdayTue": "Tue",
+  "setBWeekdayWed": "Wed",
+  "setBWeekdayThu": "Thu",
+  "setBWeekdayFri": "Fri",
+  "setBWeekdaySat": "Sat",
+  "setBWeekdaySun": "Sun",
+  "setBWeekdayInitialMon": "M",
+  "setBWeekdayInitialTue": "T",
+  "setBWeekdayInitialWed": "W",
+  "setBWeekdayInitialThu": "T",
+  "setBWeekdayInitialFri": "F",
+  "setBWeekdayInitialSat": "S",
+  "setBWeekdayInitialSun": "S",
+  "setBExactAlarmsEnabled": "Exact alarms enabled — reminders will arrive right on time.",
+  "setBReminderSetFor": "Reminder set for {time}",
+  "@setBReminderSetFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setBReminderDisabled": "Reminder disabled",
+  "setBDeleteReminderTitle": "Delete Reminder?",
+  "setBDeleteReminderConfirm": "Delete reminder for {time}?",
+  "@setBDeleteReminderConfirm": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setBReminderDeleted": "Reminder deleted",
+  "setBReminderCreatedFor": "Reminder created for {time}",
+  "@setBReminderCreatedFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setBReminderUpdated": "Reminder updated",
+  "setBSendTestNotification": "Send Test Notification",
+  "setBTestNotificationSent": "Test notification sent! Check your notification shade.",
+  "setBAddReminder": "Add Reminder",
+  "setBNoActiveReminders": "No active reminders",
+  "setBRemindersInfoBody": "Reminders help keep your daily tracking streak alive. Tapping a reminder opens that exact day in Edit Mode — even after midnight.",
+  "setBPreventDelayedReminders": "Prevent delayed reminders",
+  "setBExactAlarmsDesc": "Allow exact alarms so Android delivers reminders on time instead of batching them in Doze mode.",
+  "setBEnable": "Enable",
+  "setBStreakNudgeTitle": "Evening Streak-at-Risk Nudge",
+  "setBStreakNudgeSubtitle": "Gentle 9:30 PM reminder if your active streak has no check-in yet",
+  "setBNoRemindersConfigured": "No reminders configured",
+  "setBNoRemindersHint": "Tap \"Add Reminder\" below to schedule your first reminder.",
+  "setBSmartSkip": "Smart Skip",
+  "setBReminderDefaultMsg": "How was your day today?",
+  "setBReminderPreset2": "Time to log your mood!",
+  "setBReminderPreset3": "Take a moment to reflect on your day ✨",
+  "setBReminderPreset4": "How are you feeling right now?",
+  "setBEditDailyReminder": "Edit Daily Reminder",
+  "setBNewDailyReminder": "New Daily Reminder",
+  "setBReminderTime": "Reminder Time",
+  "setBChange": "Change",
+  "setBRepeatDays": "Repeat Days",
+  "setBSkipIfLoggedTitle": "Skip if already logged today",
+  "setBSkipIfLoggedSubtitle": "Auto-dismisses today's reminder once you log a mood",
+  "setBNotificationMessage": "Notification Message",
+  "setBSaveChanges": "Save Changes",
+  "setBAuthReasonAccess": "Authenticate to access Pawsitive",
+  "setBCloudSyncComplete": "Cloud sync complete: Entries updated",
+  "setBLoggedMoodToday": "Logged {moodLabel} ({score}/5) for today",
+  "@setBLoggedMoodToday": {
+    "placeholders": {
+      "moodLabel": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "setBMoodVeryBad": "Very Bad",
+  "setBMoodBad": "Bad",
+  "setBMoodNeutral": "Neutral",
+  "setBMoodGood": "Good",
+  "setBMoodVeryGood": "Very Good",
+  "setBSyncStatusSyncing": "Syncing",
+  "setBSyncStatusSynced": "Synced",
+  "setBSyncStatusOffline": "Offline",
+  "setBSyncStatusRetry": "Retry",
+  "setBSyncStatusSemantics": "Sync status: {label}. Tap to sync now.",
+  "@setBSyncStatusSemantics": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "setBMonthView": "Month View",
+  "setBJumpToToday": "Jump to Today",
+  "setBSwitchToContinuous": "Switch to Continuous Calendar",
+  "setBSwitchToSingleMonth": "Switch to Single Month",
+  "setBReload": "Reload",
+  "setBDiaryTitle": "Diary & History",
+  "setBHideFilters": "Hide filters",
+  "setBFilterEntries": "Filter entries",
+  "setBSearchDiaryHint": "Search notes, tags, emotions, dates...",
+  "setBClearSearch": "Clear search",
+  "setBClear": "Clear",
+  "setBTags": "Tags",
+  "setBShowingEntries": "Showing {filtered} of {total} entries",
+  "@setBShowingEntries": {
+    "placeholders": {
+      "filtered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "setBNoDiaryMatchFilters": "No diary entries match your current filters.",
+  "setBNoDiaryEntries": "No diary entries logged yet.",
+  "setBClearFilters": "Clear Filters"
+}

@@ -1,3 +1,5 @@
+import '../../../../l10n/app_localizations.dart';
+
 class Reminder {
   static const List<int> allDays = [1, 2, 3, 4, 5, 6, 7];
 
@@ -69,7 +71,38 @@ class Reminder {
       6: 'Sat',
       7: 'Sun',
     };
-    return days.map((d) => shortNames[d] ?? '').where((s) => s.isNotEmpty).join(', ');
+    return days
+        .map((d) => shortNames[d] ?? '')
+        .where((s) => s.isNotEmpty)
+        .join(', ');
+  }
+
+  String localizedDaysLabel(AppLocalizations l10n) {
+    if (days.length == 7) return l10n.setBDaysDaily;
+    if (days.length == 5 &&
+        days[0] == 1 &&
+        days[1] == 2 &&
+        days[2] == 3 &&
+        days[3] == 4 &&
+        days[4] == 5) {
+      return l10n.setBDaysWeekdays;
+    }
+    if (days.length == 2 && days[0] == 6 && days[1] == 7) {
+      return l10n.setBDaysWeekends;
+    }
+    final shortNames = {
+      1: l10n.setBWeekdayMon,
+      2: l10n.setBWeekdayTue,
+      3: l10n.setBWeekdayWed,
+      4: l10n.setBWeekdayThu,
+      5: l10n.setBWeekdayFri,
+      6: l10n.setBWeekdaySat,
+      7: l10n.setBWeekdaySun,
+    };
+    return days
+        .map((d) => shortNames[d] ?? '')
+        .where((s) => s.isNotEmpty)
+        .join(', ');
   }
 
   Reminder copyWith({
@@ -130,7 +163,8 @@ class Reminder {
       hour: (json['hour'] as num).toInt(),
       minute: (json['minute'] as num).toInt(),
       message: rawMsg,
-      isEnabled: (json['isEnabled'] as bool?) ?? (json['is_enabled'] as bool?) ?? true,
+      isEnabled:
+          (json['isEnabled'] as bool?) ?? (json['is_enabled'] as bool?) ?? true,
       days: normalizeDays(parsedDays),
       skipIfLogged: skip,
       updatedAt: (json['updated_at'] as num?)?.toInt() ??

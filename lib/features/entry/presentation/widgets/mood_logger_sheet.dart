@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../domain/models/day_entry.dart';
 import '../../domain/models/mood_score.dart';
 import '../extensions/mood_palette_ui.dart';
@@ -77,6 +78,8 @@ class _MoodLoggerSheetState extends State<MoodLoggerSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
     final hasExisting = widget.existingEntry != null;
 
     return SafeArea(
@@ -99,12 +102,15 @@ class _MoodLoggerSheetState extends State<MoodLoggerSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      hasExisting ? 'Add Mood Check-In' : 'How are you feeling?',
-                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                      hasExisting
+                          ? l10n.entryAddMoodCheckIn
+                          : l10n.entryHowAreYouFeeling,
+                      style: theme.textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      DateFormat.yMMMEd().format(widget.date),
+                      DateFormat.yMMMEd(localeTag).format(widget.date),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -119,7 +125,7 @@ class _MoodLoggerSheetState extends State<MoodLoggerSheet> {
                           widget.onOpenFullEditor();
                         },
                   icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: const Text('Full Editor'),
+                  label: Text(l10n.entryFullEditor),
                 ),
               ],
             ),
@@ -136,16 +142,21 @@ class _MoodLoggerSheetState extends State<MoodLoggerSheet> {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Semantics(
                       button: true,
-                      label: 'Log mood ${mood.label}, ${mood.value} out of 5',
+                      label: l10n.entryLogMoodSemantics(
+                        mood.localizedLabel(l10n),
+                        mood.value,
+                      ),
                       child: InkWell(
                         onTap: _saving ? null : () => _selectMood(mood.value),
                         borderRadius: BorderRadius.circular(18),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12, horizontal: 4),
                           decoration: BoxDecoration(
                             color: color.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: color.withValues(alpha: 0.5)),
+                            border:
+                                Border.all(color: color.withValues(alpha: 0.5)),
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -167,7 +178,7 @@ class _MoodLoggerSheetState extends State<MoodLoggerSheet> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                mood.label,
+                                mood.localizedLabel(l10n),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
@@ -193,11 +204,12 @@ class _MoodLoggerSheetState extends State<MoodLoggerSheet> {
               maxLines: 2,
               minLines: 1,
               decoration: InputDecoration(
-                hintText: 'Optional quick note (then tap a mood above)...',
+                hintText: l10n.entryQuickNoteHint,
                 prefixIcon: const Icon(Icons.notes_rounded, size: 18),
                 isDense: true,
                 filled: true,
-                fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                fillColor:
+                    scheme.surfaceContainerHighest.withValues(alpha: 0.4),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../domain/models/day_entry.dart';
 import '../../domain/models/mood_score.dart';
 import '../extensions/mood_palette_ui.dart';
@@ -44,7 +45,8 @@ class DayCellWidget extends StatelessWidget {
     Color? primaryBgColor;
     Decoration cellDecoration;
     if (scores.length > 1) {
-      final gradientColors = scores.map((s) => palette.getColorForScore(s)).toList();
+      final gradientColors =
+          scores.map((s) => palette.getColorForScore(s)).toList();
       primaryBgColor = gradientColors[gradientColors.length ~/ 2];
       final borderColor = contrastTextColorFor(primaryBgColor);
       cellDecoration = BoxDecoration(
@@ -82,20 +84,32 @@ class DayCellWidget extends StatelessWidget {
     } else {
       // Empty unlogged day
       cellDecoration = BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        color:
+            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(borderRadius),
-        border: isToday ? Border.all(color: theme.colorScheme.primary, width: 2) : null,
+        border: isToday
+            ? Border.all(color: theme.colorScheme.primary, width: 2)
+            : null,
       );
     }
 
     final foregroundColor = hasLogged && primaryBgColor != null
         ? contrastTextColorFor(primaryBgColor)
         : theme.colorScheme.onSurface;
-    final formattedDate = DateFormat.yMMMMd().format(date);
+    final l10n = context.l10n;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
+    final formattedDate = DateFormat.yMMMMd(localeTag).format(date);
+    final todayPart = isToday ? ', ${l10n.entryTodayLabel}' : '';
+    final notesPart = hasNotes ? ', ${l10n.entryHasNotesLabel}' : '';
     final semanticLabel = hasLogged
-        ? '$formattedDate${isToday ? ', today' : ''}, mood ${MoodScore.fromValue(scores.last).label} (${scores.join(', ')})'
-            '${hasNotes ? ', has notes' : ''}'
-        : '$formattedDate${isToday ? ', today' : ''}, not logged';
+        ? l10n.entryDayCellLoggedSemantics(
+            formattedDate,
+            todayPart,
+            MoodScore.fromValue(scores.last).localizedLabel(l10n),
+            scores.join(', '),
+            notesPart,
+          )
+        : l10n.entryDayCellEmptySemantics(formattedDate, todayPart);
 
     return Semantics(
       button: true,
@@ -117,7 +131,8 @@ class DayCellWidget extends StatelessWidget {
                         '${date.day}',
                         style: TextStyle(
                           fontSize: fontSize,
-                          fontWeight: isToday ? FontWeight.w900 : FontWeight.bold,
+                          fontWeight:
+                              isToday ? FontWeight.w900 : FontWeight.bold,
                           color: foregroundColor,
                         ),
                       ),

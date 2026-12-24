@@ -1,12 +1,28 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/entry/domain/models/day_entry.dart';
+import '../../l10n/app_localizations.dart';
 import '../database/local_database.dart';
+import '../localization/locale_controller.dart';
 import '../network/auth_api_service.dart';
 import '../network/sync_service.dart';
 import '../notifications/reminder_service.dart';
+
+AppLocalizations _resolveWearL10n() {
+  final code = LocaleController.instance.locale?.languageCode;
+  if (code != null) {
+    return lookupAppLocalizations(Locale(code == 'fr' ? 'fr' : 'en'));
+  }
+  try {
+    final sys = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    return lookupAppLocalizations(Locale(sys == 'fr' ? 'fr' : 'en'));
+  } catch (_) {
+    return lookupAppLocalizations(const Locale('en'));
+  }
+}
 
 class WearNode {
   final String id;
@@ -87,14 +103,19 @@ class MethodChannelWearCompanionAdapter implements WearCompanionAdapter {
   Future<List<WearNode>> getConnectedNodes() async {
     _ensureHandler();
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>('getConnectedNodes');
+      final raw =
+          await _channel.invokeMethod<List<dynamic>>('getConnectedNodes');
       if (raw == null) return const [];
-      return raw.whereType<Map>().map((m) {
-        return WearNode(
-          id: (m['id'] as String?) ?? '',
-          displayName: (m['displayName'] as String?) ?? 'Wear OS Watch',
-        );
-      }).where((n) => n.id.isNotEmpty).toList();
+      return raw
+          .whereType<Map>()
+          .map((m) {
+            return WearNode(
+              id: (m['id'] as String?) ?? '',
+              displayName: (m['displayName'] as String?) ?? 'Wear OS Watch',
+            );
+          })
+          .where((n) => n.id.isNotEmpty)
+          .toList();
     } on MissingPluginException {
       return const [];
     } on PlatformException {
@@ -121,7 +142,11 @@ class MethodChannelWearCompanionAdapter implements WearCompanionAdapter {
         },
       );
       if (raw == null) {
-        return (ok: false, connectedNodes: 0, error: 'Wear companion unavailable');
+        return (
+          ok: false,
+          connectedNodes: 0,
+          error: _resolveWearL10n().statCoreWearUnavailable
+        );
       }
       return (
         ok: raw['ok'] == true,
@@ -129,17 +154,27 @@ class MethodChannelWearCompanionAdapter implements WearCompanionAdapter {
         error: raw['error'] as String?,
       );
     } on MissingPluginException {
-      return (ok: false, connectedNodes: 0, error: 'Wear OS Play Services unavailable');
+      return (
+        ok: false,
+        connectedNodes: 0,
+        error: _resolveWearL10n().statCoreWearPlayUnavailable
+      );
     } on PlatformException catch (e) {
-      return (ok: false, connectedNodes: 0, error: e.message ?? 'Wear push failed');
+      return (
+        ok: false,
+        connectedNodes: 0,
+        error: e.message ?? _resolveWearL10n().statCoreWearPushFailed
+      );
     }
   }
 
   @override
-  Future<List<({String nodeId, String payload})>> drainPendingMoodCheckins() async {
+  Future<List<({String nodeId, String payload})>>
+      drainPendingMoodCheckins() async {
     _ensureHandler();
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>('drainPendingMoodCheckins');
+      final raw = await _channel
+          .invokeMethod<List<dynamic>>('drainPendingMoodCheckins');
       if (raw == null) return const [];
       return raw
           .whereType<Map>()
@@ -157,11 +192,12 @@ class MethodChannelWearCompanionAdapter implements WearCompanionAdapter {
   }
 
   @override
-  Future<List<({String nodeId, String payload})>> drainPendingTelemetryRelays() async {
+  Future<List<({String nodeId, String payload})>>
+      drainPendingTelemetryRelays() async {
     _ensureHandler();
     try {
-      final raw =
-          await _channel.invokeMethod<List<dynamic>>('drainPendingTelemetryRelays');
+      final raw = await _channel
+          .invokeMethod<List<dynamic>>('drainPendingTelemetryRelays');
       if (raw == null) return const [];
       return raw
           .whereType<Map>()
@@ -218,25 +254,29 @@ class WearCompanionService {
   Future<WearConfigPushResult> syncServerConfigToWatch({
     LocalDatabase? db,
   }) async {
+    final l10n = _resolveWearL10n();
     final sync = SyncService.instance;
     final baseUrl = (await sync.getBaseUrl()).trim();
     if (baseUrl.isEmpty) {
-      return const WearConfigPushResult(
+      return WearConfigPushResult(
         ok: false,
-        message: 'Configure Server URL in Cloud Sync first.',
+        message: l10n.statCoreWearConfigureUrlFirst,
       );
     }
     final allowCleartext = await sync.getAllowInsecureHttp();
     if (!(await sync.isBaseUrlAllowed(baseUrl))) {
-      return const WearConfigPushResult(
+      return WearConfigPushResult(
         ok: false,
-        message: 'Server URL requires HTTPS (or enable insecure LAN HTTP opt-in).',
+        message: l10n.statCoreWearHttpsRequired,
       );
     }
     final database = db ?? LocalDatabase.instance;
     final tags = await database.getAllCustomTags();
-    final favoriteTags =
-        tags.map((t) => t.name.trim()).where((s) => s.isNotEmpty).take(12).toList();
+    final favoriteTags = tags
+        .map((t) => t.name.trim())
+        .where((s) => s.isNotEmpty)
+        .take(12)
+        .toList();
 
     final push = await adapter.pushConfigToWatch(
       serverUrl: baseUrl,
@@ -247,15 +287,15 @@ class WearCompanionService {
     if (!push.ok) {
       return WearConfigPushResult(
         ok: false,
-        message: push.error ?? 'Could not reach Wear OS Data Layer.',
+        message: push.error ?? l10n.statCoreWearUnreachable,
       );
     }
     return WearConfigPushResult(
       ok: true,
       connectedNodes: push.connectedNodes,
       message: push.connectedNodes > 0
-          ? 'Synced server URL to ${push.connectedNodes} connected watch(es).'
-          : 'Server URL queued in Wear OS Data Layer for watch.',
+          ? l10n.statCoreWearSyncedCount(push.connectedNodes)
+          : l10n.statCoreWearQueued,
     );
   }
 
@@ -267,21 +307,22 @@ class WearCompanionService {
     http.Client? client,
     LocalDatabase? db,
   }) async {
+    final l10n = _resolveWearL10n();
     final sync = SyncService.instance;
     final baseUrl = (await sync.getBaseUrl()).trim();
     final authToken = await sync.getToken();
     if (baseUrl.isEmpty || authToken == null || authToken.isEmpty) {
-      return const WearConfigPushResult(
+      return WearConfigPushResult(
         ok: false,
-        message: 'Sign in and configure Server URL in Cloud Sync first.',
+        message: l10n.statCoreWearSignInFirst,
       );
     }
 
     final allowCleartext = await sync.getAllowInsecureHttp();
     if (!(await sync.isBaseUrlAllowed(baseUrl))) {
-      return const WearConfigPushResult(
+      return WearConfigPushResult(
         ok: false,
-        message: 'Server URL requires HTTPS (or enable insecure LAN HTTP opt-in).',
+        message: l10n.statCoreWearHttpsRequired,
       );
     }
 
@@ -300,7 +341,11 @@ class WearCompanionService {
 
     final database = db ?? LocalDatabase.instance;
     final tags = await database.getAllCustomTags();
-    final favoriteTags = tags.map((t) => t.name.trim()).where((s) => s.isNotEmpty).take(12).toList();
+    final favoriteTags = tags
+        .map((t) => t.name.trim())
+        .where((s) => s.isNotEmpty)
+        .take(12)
+        .toList();
 
     final push = await adapter.pushConfigToWatch(
       serverUrl: baseUrl,
@@ -311,7 +356,7 @@ class WearCompanionService {
     if (!push.ok) {
       return WearConfigPushResult(
         ok: false,
-        message: push.error ?? 'Could not reach Wear OS Data Layer.',
+        message: push.error ?? l10n.statCoreWearUnreachable,
       );
     }
 
@@ -320,8 +365,8 @@ class WearCompanionService {
         ok: true,
         connectedNodes: push.connectedNodes,
         message: push.connectedNodes > 0
-            ? 'Server URL sent to watch! Tap "Get code" on your watch to finish pairing.'
-            : 'Server URL queued for watch! Open watch Pair screen when connected to finish pairing.',
+            ? l10n.statCoreWearUrlSentGetCode
+            : l10n.statCoreWearUrlQueuedOpenPair,
       );
     }
 
@@ -329,8 +374,8 @@ class WearCompanionService {
       ok: true,
       connectedNodes: push.connectedNodes,
       message: push.connectedNodes > 0
-          ? 'Auto-paired ${push.connectedNodes} connected watch(es) with scoped telemetry token!'
-          : 'Config synced to Wear OS Data Layer — watch will auto-pair when in Bluetooth range.',
+          ? l10n.statCoreWearAutoPairedCount(push.connectedNodes)
+          : l10n.statCoreWearAutoPairQueued,
     );
   }
 
@@ -409,7 +454,9 @@ class WearCompanionService {
           scoreTimestamps: [tsMs],
           paletteId: 'classic',
           tags: incomingTags,
-          notes: (incomingNote != null && incomingNote.isNotEmpty) ? incomingNote : null,
+          notes: (incomingNote != null && incomingNote.isNotEmpty)
+              ? incomingNote
+              : null,
           isSynced: false,
           createdAt: tsMs,
           updatedAt: tsMs,

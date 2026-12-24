@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Humeurs de départ & Routines",
+    "description": "Émotions quotidiennes essentielles et activités courantes.",
+    "tagCategories": [
+      {
+        "cName": "Émotions",
+        "cDescription": "Suivez vos émotions principales tout au long de la journée.",
+        "tags": [
+          "Heureux",
+          "Triste",
+          "Calme",
+          "Anxieux",
+          "En colère",
+          "Fatigué",
+          "Stressé",
+          "Enthousiaste"
+        ],
+        "isDefault": true
+      },
+      {
+        "cName": "Activités",
+        "cDescription": "Activités et routines habituelles du quotidien.",
+        "tags": [
+          "Travail",
+          "Études",
+          "Sport",
+          "Amis & Famille",
+          "Lecture",
+          "Jeux vidéo",
+          "Plein air",
+          "Repos"
+        ],
+        "isDefault": true
+      }
+    ]
+  },
+  {
+    "name": "Bien-être & Soin de soi",
+    "description": "Pleine conscience, santé physique et habitudes de bien-être.",
+    "tagCategories": [
+      {
+        "cName": "Bien-être",
+        "cDescription": "Habitudes saines pour le corps et l'esprit.",
+        "tags": [
+          "Bon sommeil",
+          "Repas équilibré",
+          "Bien hydraté",
+          "Marche",
+          "Méditation",
+          "Écriture"
+        ]
+      }
+    ]
+  }
+]

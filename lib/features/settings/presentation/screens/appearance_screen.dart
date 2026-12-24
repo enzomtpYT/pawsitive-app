@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../entry/domain/models/mood_score.dart';
 import '../../../entry/presentation/extensions/mood_palette_ui.dart';
@@ -61,16 +62,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete "${palette.name}"?'),
-        content: const Text('Are you sure you want to delete this custom palette?'),
+        title: Text(ctx.l10n.setAAppearanceDeletePaletteTitle(palette.name)),
+        content: Text(ctx.l10n.setAAppearanceDeletePaletteDesc),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(ctx.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(ctx.l10n.delete),
           ),
         ],
       ),
@@ -91,7 +92,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Appearance'),
+        title: Text(context.l10n.settingsAppearance),
       ),
       body: ListView(
         padding: EdgeInsets.only(
@@ -103,7 +104,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         children: [
           // Theme Mode Section
           Text(
-            'Theme Mode',
+            context.l10n.setAAppearanceThemeMode,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
               color: theme.colorScheme.primary,
@@ -111,7 +112,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
           const SizedBox(height: 12),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: RadioGroup<AppThemeMode>(
@@ -122,29 +124,29 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 child: Column(
                   children: [
                     _buildThemeTile(
-                      title: 'System default',
-                      subtitle: 'Follow device settings',
+                      title: context.l10n.setAAppearanceThemeSystem,
+                      subtitle: context.l10n.setAAppearanceThemeSystemDesc,
                       mode: AppThemeMode.system,
                       icon: Icons.brightness_auto_rounded,
                     ),
                     const Divider(height: 1, indent: 56),
                     _buildThemeTile(
-                      title: 'Light',
-                      subtitle: 'Clean bright layout',
+                      title: context.l10n.setAAppearanceThemeLight,
+                      subtitle: context.l10n.setAAppearanceThemeLightDesc,
                       mode: AppThemeMode.light,
                       icon: Icons.light_mode_rounded,
                     ),
                     const Divider(height: 1, indent: 56),
                     _buildThemeTile(
-                      title: 'Dark',
-                      subtitle: 'Material dark theme',
+                      title: context.l10n.setAAppearanceThemeDark,
+                      subtitle: context.l10n.setAAppearanceThemeDarkDesc,
                       mode: AppThemeMode.dark,
                       icon: Icons.dark_mode_rounded,
                     ),
                     const Divider(height: 1, indent: 56),
                     _buildThemeTile(
-                      title: 'AMOLED',
-                      subtitle: 'Pure black (#000000) for OLED battery saving',
+                      title: context.l10n.setAAppearanceThemeAmoled,
+                      subtitle: context.l10n.setAAppearanceThemeAmoledDesc,
                       mode: AppThemeMode.amoled,
                       icon: Icons.nightlight_round,
                     ),
@@ -160,7 +162,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Mood Color Palettes',
+                context.l10n.setAAppearancePalettesTitle,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: theme.colorScheme.primary,
@@ -169,13 +171,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               TextButton.icon(
                 onPressed: _openPaletteCreator,
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('New Palette'),
+                label: Text(context.l10n.setAAppearanceNewPalette),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: _isLoading
@@ -199,7 +202,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                           // Custom Palettes (if any)
                           if (_customPalettes.isNotEmpty) ...[
                             Text(
-                              'Your Custom Palettes',
+                              context.l10n.setAAppearanceCustomPalettes,
                               style: theme.textTheme.labelMedium?.copyWith(
                                 fontWeight: FontWeight.bold,
                                 color: theme.colorScheme.primary,
@@ -207,14 +210,15 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                             ),
                             const SizedBox(height: 8),
                             ..._customPalettes.map(
-                              (palette) => _buildPaletteTile(palette, isCustom: true),
+                              (palette) =>
+                                  _buildPaletteTile(palette, isCustom: true),
                             ),
                             const Divider(height: 24),
                           ],
 
                           // Built-in Presets
                           Text(
-                            'Built-in Palettes',
+                            context.l10n.setAAppearanceBuiltinPalettes,
                             style: theme.textTheme.labelMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.primary,
@@ -222,7 +226,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                           ),
                           const SizedBox(height: 8),
                           ...MoodPalette.defaultPalettes.map(
-                            (palette) => _buildPaletteTile(palette, isCustom: false),
+                            (palette) =>
+                                _buildPaletteTile(palette, isCustom: false),
                           ),
                         ],
                       ),
@@ -268,7 +273,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       ),
       subtitle: Text(
         subtitle,
-        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+        style:
+            TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
       ),
       trailing: Radio<AppThemeMode>(
         value: mode,
@@ -316,7 +322,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               IconButton(
                 icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 onPressed: () => _deleteCustomPalette(palette),
-                tooltip: 'Delete custom palette',
+                tooltip: context.l10n.setAAppearanceDeletePaletteTooltip,
                 visualDensity: VisualDensity.compact,
               ),
             ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../domain/models/mood_score.dart';
 import '../extensions/mood_palette_ui.dart';
 import 'mood_icon.dart';
@@ -45,7 +46,8 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
     if (widget.scores.length != _keys.length) {
       if (widget.scores.length > _keys.length) {
         _keys.addAll(
-          List.generate(widget.scores.length - _keys.length, (_) => UniqueKey()),
+          List.generate(
+              widget.scores.length - _keys.length, (_) => UniqueKey()),
         );
       } else {
         _keys.removeRange(widget.scores.length, _keys.length);
@@ -154,7 +156,8 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
     );
   }
 
-  Future<void> _pickTimeForIndex(BuildContext context, int index, int? currentMs) async {
+  Future<void> _pickTimeForIndex(
+      BuildContext context, int index, int? currentMs) async {
     final base = currentMs != null
         ? DateTime.fromMillisecondsSinceEpoch(currentMs).toLocal()
         : DateTime.now();
@@ -173,7 +176,8 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
     widget.onTimestampChanged?.call(index, updated);
   }
 
-  Widget _buildTimelineRow(BuildContext context, int index, int score, Key key) {
+  Widget _buildTimelineRow(
+      BuildContext context, int index, int score, Key key) {
     final theme = Theme.of(context);
     final color = widget.palette.getColorForScore(score);
     final mood = MoodScore.fromValue(score);
@@ -194,7 +198,8 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               child: Icon(
                 Icons.drag_handle_rounded,
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                color:
+                    theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                 size: 20,
               ),
             ),
@@ -208,7 +213,8 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  color: theme.colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
@@ -221,7 +227,9 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
                     ),
                     const SizedBox(width: 3),
                     Text(
-                      tsMs != null ? _formatCheckInTime(context, tsMs) : 'Time',
+                      tsMs != null
+                          ? _formatCheckInTime(context, tsMs)
+                          : context.l10n.entryTimeLabel,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -237,7 +245,9 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
           // Decrement button '—'
           IconButton(
             icon: const Icon(Icons.remove_rounded, size: 20),
-            color: score > 1 ? theme.colorScheme.onSurface : theme.colorScheme.onSurface.withValues(alpha: 0.25),
+            color: score > 1
+                ? theme.colorScheme.onSurface
+                : theme.colorScheme.onSurface.withValues(alpha: 0.25),
             onPressed: score > 1
                 ? () {
                     HapticFeedback.selectionClick();
@@ -247,7 +257,7 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            tooltip: 'Lower mood',
+            tooltip: context.l10n.entryLowerMoodTooltip,
           ),
           const SizedBox(width: 4),
 
@@ -301,7 +311,9 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
           // Increment button '+'
           IconButton(
             icon: const Icon(Icons.add_rounded, size: 20),
-            color: score < 5 ? theme.colorScheme.onSurface : theme.colorScheme.onSurface.withValues(alpha: 0.25),
+            color: score < 5
+                ? theme.colorScheme.onSurface
+                : theme.colorScheme.onSurface.withValues(alpha: 0.25),
             onPressed: score < 5
                 ? () {
                     HapticFeedback.selectionClick();
@@ -311,7 +323,7 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            tooltip: 'Higher mood',
+            tooltip: context.l10n.entryHigherMoodTooltip,
           ),
           const Spacer(),
 
@@ -330,7 +342,7 @@ class _EmotionTimelineCardState extends State<EmotionTimelineCard> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            tooltip: 'Remove check-in',
+            tooltip: context.l10n.entryRemoveCheckInTooltip,
           ),
         ],
       ),

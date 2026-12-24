@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../../../../core/localization/category_display_helper.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/network/telemetry_service.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../../core/security/biometric_service.dart';
 import '../../../entry/domain/models/category_item.dart';
 import '../../../entry/domain/models/day_entry.dart';
@@ -75,6 +78,7 @@ class _StatsScreenState extends State<StatsScreen>
   TimeOfDayMoodResult? _timeOfDayCache;
   MoodRecoveryModel? _recoveryCache;
   RecapPeriod? _cachedRecapPeriod;
+  String? _cachedLocaleTag;
   RecapDigest? _recapCache;
 
   int? _cachedMinSamples;
@@ -159,6 +163,54 @@ class _StatsScreenState extends State<StatsScreen>
     return '$sign${r.toStringAsFixed(2)}';
   }
 
+  String _moodLabel(AppLocalizations l10n, MoodScore mood) => switch (mood) {
+        MoodScore.veryBad => l10n.statMoodVeryBad,
+        MoodScore.bad => l10n.statMoodBad,
+        MoodScore.neutral => l10n.statMoodNeutral,
+        MoodScore.good => l10n.statMoodGood,
+        MoodScore.veryGood => l10n.statMoodVeryGood,
+      };
+
+  String _weekdayShort(AppLocalizations l10n, int weekday) => switch (weekday) {
+        1 => l10n.statWeekdayShortMon,
+        2 => l10n.statWeekdayShortTue,
+        3 => l10n.statWeekdayShortWed,
+        4 => l10n.statWeekdayShortThu,
+        5 => l10n.statWeekdayShortFri,
+        6 => l10n.statWeekdayShortSat,
+        _ => l10n.statWeekdayShortSun,
+      };
+
+  List<String> _weekdayInitials(AppLocalizations l10n) => [
+        l10n.statWeekdayInitialMon,
+        l10n.statWeekdayInitialTue,
+        l10n.statWeekdayInitialWed,
+        l10n.statWeekdayInitialThu,
+        l10n.statWeekdayInitialFri,
+        l10n.statWeekdayInitialSat,
+        l10n.statWeekdayInitialSun,
+      ];
+
+  String _periodLabel(AppLocalizations l10n, String key) => switch (key) {
+        'morning' => l10n.statPeriodMorning,
+        'midday' => l10n.statPeriodMidday,
+        'afternoon' => l10n.statPeriodAfternoon,
+        'evening' => l10n.statPeriodEvening,
+        _ => l10n.statPeriodNight,
+      };
+
+  String _healthMetricLabel(
+    AppLocalizations l10n,
+    String key,
+    String fallback,
+  ) =>
+      switch (key) {
+        'sleep_minutes' => l10n.statMetricSleepDuration,
+        'steps' => l10n.statMetricDailySteps,
+        'hrv_rmssd_ms' => l10n.statMetricHrvRmssd,
+        _ => fallback,
+      };
+
   void _toggleCrossFilter({String? tag, String? emotion}) {
     setState(() {
       if (tag != null) {
@@ -229,6 +281,7 @@ class _StatsScreenState extends State<StatsScreen>
             period: _recapPeriod,
             categories: widget.categories,
             dailyHr: _dailyHr,
+            l10n: context.l10n,
           );
 
       final isCsv = format == 'csv';
@@ -279,7 +332,7 @@ class _StatsScreenState extends State<StatsScreen>
       if (savedViaSaf) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Saved $fileName')),
+            SnackBar(content: Text(context.l10n.statExportSaved(fileName))),
           );
         }
         return;
@@ -295,12 +348,15 @@ class _StatsScreenState extends State<StatsScreen>
       await file.writeAsString(content);
 
       bool shared = false;
+      final shareTitle = mounted
+          ? context.l10n.statExportShareTitle
+          : 'Export Pawsitive Analytics';
       try {
         final res = await BiometricService.instance.runWithLockSuppressed(
           () => _filesChannel.invokeMethod<bool>('shareFile', {
             'path': file.path,
             'mimeType': mimeType,
-            'title': 'Export Pawsitive Analytics',
+            'title': shareTitle,
           }),
         );
         shared = res ?? false;
@@ -311,12 +367,13 @@ class _StatsScreenState extends State<StatsScreen>
       }
 
       if (mounted) {
+        final l10n = context.l10n;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               shared
-                  ? 'Exported $fileName'
-                  : 'Saved analytics to exports/$fileName',
+                  ? l10n.statExported(fileName)
+                  : l10n.statExportSavedLocal(fileName),
             ),
           ),
         );
@@ -324,7 +381,7 @@ class _StatsScreenState extends State<StatsScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Export failed: $e')),
+          SnackBar(content: Text(context.l10n.statExportFailed('$e'))),
         );
       }
     } finally {
@@ -337,8 +394,10 @@ class _StatsScreenState extends State<StatsScreen>
   void _rebuildFilterOptions() {
     final counts = <String, ({String label, bool isEmotion, int count})>{};
     for (final e in _allSorted) {
-      for (final em
-          in e.emotions.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
+      for (final em in e.emotions
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toSet()) {
         final key = 'emo::${em.toLowerCase()}';
         final prev = counts[key];
         counts[key] = (
@@ -368,6 +427,8 @@ class _StatsScreenState extends State<StatsScreen>
     super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
 
     if (!identical(_cachedEntriesRef, widget.entries)) {
       _allSorted = StatsAnalytics.activeSortedEntries(widget.entries);
@@ -432,13 +493,15 @@ class _StatsScreenState extends State<StatsScreen>
       _recapCache = null;
       _cachedDailyHrRef = _dailyHr;
     }
-    if (_cachedRecapPeriod != _recapPeriod) {
+    if (_cachedRecapPeriod != _recapPeriod || _cachedLocaleTag != localeTag) {
       _recapCache = null;
       _cachedRecapPeriod = _recapPeriod;
+      _cachedLocaleTag = localeTag;
     }
 
     final heatmap = (_activeTab == _StatsSubTab.overview)
-        ? (_heatmapCache ??= StatsAnalytics.computeAnnualHeatmap(filteredSorted))
+        ? (_heatmapCache ??=
+            StatsAnalytics.computeAnnualHeatmap(filteredSorted))
         : (_heatmapCache ?? const <HeatmapDayCell>[]);
     final timeOfDay = (_activeTab == _StatsSubTab.overview)
         ? (_timeOfDayCache ??=
@@ -450,8 +513,7 @@ class _StatsScreenState extends State<StatsScreen>
               totalTimestampedCheckIns: 0,
             ));
     final recovery = (_activeTab == _StatsSubTab.overview)
-        ? (_recoveryCache ??=
-            StatsAnalytics.computeMoodRecovery(slice.current))
+        ? (_recoveryCache ??= StatsAnalytics.computeMoodRecovery(slice.current))
         : (_recoveryCache ??
             const MoodRecoveryModel(
               lowDayCount: 0,
@@ -467,6 +529,7 @@ class _StatsScreenState extends State<StatsScreen>
             period: _recapPeriod,
             categories: widget.categories,
             dailyHr: _dailyHr,
+            l10n: l10n,
           ))
         : _recapCache;
 
@@ -529,7 +592,7 @@ class _StatsScreenState extends State<StatsScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Statistics'),
+        title: Text(l10n.statScreenTitle),
         actions: [
           if (allSorted.isNotEmpty)
             PopupMenuButton<String>(
@@ -540,17 +603,17 @@ class _StatsScreenState extends State<StatsScreen>
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.file_download_outlined),
-              tooltip: 'Export analytics',
+              tooltip: l10n.statExportAnalyticsTooltip,
               enabled: !_exporting,
               onSelected: _exportAnalytics,
-              itemBuilder: (context) => const [
+              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'csv',
                   child: ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.table_chart_outlined, size: 20),
-                    title: Text('Export Analytics (CSV)'),
+                    leading: const Icon(Icons.table_chart_outlined, size: 20),
+                    title: Text(l10n.statExportCsv),
                   ),
                 ),
                 PopupMenuItem(
@@ -558,15 +621,15 @@ class _StatsScreenState extends State<StatsScreen>
                   child: ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.data_object_rounded, size: 20),
-                    title: Text('Export Analytics (JSON)'),
+                    leading: const Icon(Icons.data_object_rounded, size: 20),
+                    title: Text(l10n.statExportJson),
                   ),
                 ),
               ],
             ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh biometrics',
+            tooltip: l10n.statRefreshBiometricsTooltip,
             onPressed: _loadDailyHr,
           ),
         ],
@@ -578,16 +641,17 @@ class _StatsScreenState extends State<StatsScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.insights_rounded, size: 48, color: scheme.outline),
+                    Icon(Icons.insights_rounded,
+                        size: 48, color: scheme.outline),
                     const SizedBox(height: 12),
                     Text(
-                      'Log some days to unlock insights!',
+                      l10n.statEmptyTitle,
                       style: theme.textTheme.titleMedium
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Your mood trajectory, tag drivers, habit correlations, and heart rate stats will appear here.',
+                      l10n.statEmptySubtitle,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
@@ -604,7 +668,10 @@ class _StatsScreenState extends State<StatsScreen>
                   width: double.infinity,
                   child: SegmentedButton<StatsTimeRange>(
                     segments: StatsTimeRange.values
-                        .map((r) => ButtonSegment(value: r, label: Text(r.label)))
+                        .map((r) => ButtonSegment(
+                              value: r,
+                              label: Text(r.localizedLabel(l10n)),
+                            ))
                         .toList(),
                     selected: {_timeRange},
                     showSelectedIcon: false,
@@ -620,21 +687,22 @@ class _StatsScreenState extends State<StatsScreen>
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<_StatsSubTab>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: _StatsSubTab.overview,
-                        label: Text('Overview'),
-                        icon: Icon(Icons.dashboard_outlined, size: 16),
+                        label: Text(l10n.statTabOverview),
+                        icon: const Icon(Icons.dashboard_outlined, size: 16),
                       ),
                       ButtonSegment(
                         value: _StatsSubTab.drivers,
-                        label: Text('Drivers'),
-                        icon: Icon(Icons.hub_outlined, size: 16),
+                        label: Text(l10n.statTabDrivers),
+                        icon: const Icon(Icons.hub_outlined, size: 16),
                       ),
                       ButtonSegment(
                         value: _StatsSubTab.habitsHr,
-                        label: Text('Habits & HR'),
-                        icon: Icon(Icons.monitor_heart_outlined, size: 16),
+                        label: Text(l10n.statTabHabitsHr),
+                        icon:
+                            const Icon(Icons.monitor_heart_outlined, size: 16),
                       ),
                     ],
                     selected: {_activeTab},
@@ -690,6 +758,7 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildCrossFilterBar(ThemeData theme, int matchingDays) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -700,8 +769,8 @@ class _StatsScreenState extends State<StatsScreen>
             const SizedBox(width: 4),
             Text(
               _hasActiveCrossFilter
-                  ? 'Cross-filter active · $matchingDays matching days'
-                  : 'Cross-filter by tag or emotion',
+                  ? l10n.statCrossFilterActive(matchingDays)
+                  : l10n.statCrossFilterPrompt,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: _hasActiveCrossFilter
                     ? scheme.primary
@@ -718,7 +787,8 @@ class _StatsScreenState extends State<StatsScreen>
                   minimumSize: const Size(0, 26),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('Clear', style: TextStyle(fontSize: 12)),
+                child:
+                    Text(l10n.statClear, style: const TextStyle(fontSize: 12)),
               ),
           ],
         ),
@@ -762,6 +832,7 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildEmptyFilterNotice(ThemeData theme) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
@@ -776,13 +847,13 @@ class _StatsScreenState extends State<StatsScreen>
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'No logged days match the active cross-filter in ${_timeRange.label}.',
+                  l10n.statEmptyFilterNotice(_timeRange.localizedLabel(l10n)),
                   style: theme.textTheme.bodySmall,
                 ),
               ),
               TextButton(
                 onPressed: _clearCrossFilters,
-                child: const Text('Reset'),
+                child: Text(l10n.statReset),
               ),
             ],
           ),
@@ -804,6 +875,7 @@ class _StatsScreenState extends State<StatsScreen>
     MoodRecoveryModel recovery,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return [
       // Local Zero-Knowledge Weekly / Monthly Recap Digest Card
       if (recap != null) ...[
@@ -824,14 +896,17 @@ class _StatsScreenState extends State<StatsScreen>
             theme,
             icon: Icons.analytics_rounded,
             accent: scheme.primary,
-            title: 'Average Mood',
+            title: l10n.statAverageMood,
             value: overview.totalLogs > 0
                 ? overview.avgMood.toStringAsFixed(2)
                 : '—',
             unit: '/ 5',
             subtitle: overview.moodDelta != null
-                ? '${_formatDelta(overview.moodDelta)} vs prior ${_timeRange.label}'
-                : '${overview.totalLogs} logged days',
+                ? l10n.statVsPriorRange(
+                    _formatDelta(overview.moodDelta),
+                    _timeRange.localizedLabel(l10n),
+                  )
+                : l10n.statLoggedDaysCount(overview.totalLogs),
             subtitleColor: overview.moodDelta == null
                 ? null
                 : (overview.moodDelta! >= 0
@@ -842,32 +917,34 @@ class _StatsScreenState extends State<StatsScreen>
             theme,
             icon: Icons.local_fire_department_rounded,
             accent: const Color(0xFFFFA726),
-            title: 'Current Streak',
+            title: l10n.statCurrentStreak,
             value: '${overview.currentStreak}',
-            unit: 'd',
-            subtitle: 'Best streak: ${overview.bestStreak}d',
+            unit: l10n.statDayUnit,
+            subtitle: l10n.statBestStreak(overview.bestStreak),
           ),
           _buildKpiCard(
             theme,
             icon: Icons.event_available_rounded,
             accent: const Color(0xFF66BB6A),
-            title: 'Consistency',
+            title: l10n.statConsistency,
             value: '${overview.consistencyPct.round()}%',
             unit: '',
-            subtitle: '${overview.totalLogs} of $spanDays days',
+            subtitle: l10n.statOfSpanDays(overview.totalLogs, spanDays),
           ),
           _buildKpiCard(
             theme,
             icon: Icons.show_chart_rounded,
             accent: scheme.tertiary,
-            title: 'Volatility',
+            title: l10n.statVolatility,
             value: overview.totalLogs > 1
                 ? overview.moodStdDev.toStringAsFixed(2)
                 : '—',
             unit: 'σ',
             subtitle: overview.avgIntraDaySwing != null
-                ? 'Intra-day spread ${overview.avgIntraDaySwing!.toStringAsFixed(1)}'
-                : 'Lower = steadier',
+                ? l10n.statIntraDaySpread(
+                    overview.avgIntraDaySwing!.toStringAsFixed(1),
+                  )
+                : l10n.statLowerSteadier,
           ),
         ],
       ),
@@ -893,12 +970,12 @@ class _StatsScreenState extends State<StatsScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Mood Trajectory & 7d MA',
+                          l10n.statTrajectoryTitle,
                           style: theme.textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         Text(
-                          'Touch or drag to inspect exact days',
+                          l10n.statTrajectorySubtitle,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -906,7 +983,7 @@ class _StatsScreenState extends State<StatsScreen>
                       ],
                     ),
                   ),
-                  _buildLegendDot(const Color(0xFF2DD4BF), '7d MA'),
+                  _buildLegendDot(const Color(0xFF2DD4BF), l10n.statLegend7dMa),
                 ],
               ),
               const SizedBox(height: 16),
@@ -915,7 +992,7 @@ class _StatsScreenState extends State<StatsScreen>
                 child: timeline.length < 2
                     ? Center(
                         child: Text(
-                          'Log at least 2 days in this window to view trajectory.',
+                          l10n.statTrajectoryEmpty,
                           style: TextStyle(
                               color: scheme.onSurfaceVariant, fontSize: 13),
                         ),
@@ -945,12 +1022,12 @@ class _StatsScreenState extends State<StatsScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Weekday Rhythm',
+                l10n.statWeekdayRhythmTitle,
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.bold),
               ),
               Text(
-                'Average mood score from Monday to Sunday',
+                l10n.statWeekdayRhythmSubtitle,
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -974,7 +1051,7 @@ class _StatsScreenState extends State<StatsScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Mood Distribution',
+                l10n.statMoodDistributionTitle,
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.bold),
               ),
@@ -989,9 +1066,9 @@ class _StatsScreenState extends State<StatsScreen>
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 58,
+                        width: 68,
                         child: Text(
-                          mood.label,
+                          _moodLabel(l10n, mood),
                           style: const TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 13),
                         ),
@@ -1034,9 +1111,11 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildRecapDigestCard(ThemeData theme, RecapDigest recap) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     final deltaColor = recap.moodDelta == null
         ? scheme.onSurfaceVariant
         : (recap.moodDelta! >= 0 ? const Color(0xFF2DD4BF) : scheme.error);
+    final periodLabel = recap.period.localizedLabel(l10n);
 
     return Card(
       color: scheme.primaryContainer.withValues(alpha: 0.28),
@@ -1059,12 +1138,13 @@ class _StatsScreenState extends State<StatsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${recap.period.label} Recap Digest',
+                        l10n.statRecapDigestTitle(periodLabel),
                         style: theme.textTheme.titleSmall
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        '100% local · ${recap.startDate} → ${recap.endDate}',
+                        l10n.statRecapLocalRange(
+                            recap.startDate, recap.endDate),
                         style: theme.textTheme.labelSmall
                             ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
@@ -1072,14 +1152,16 @@ class _StatsScreenState extends State<StatsScreen>
                   ),
                 ),
                 SegmentedButton<RecapPeriod>(
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: RecapPeriod.weekly,
-                      label: Text('7D', style: TextStyle(fontSize: 11)),
+                      label: Text(l10n.statRecap7d,
+                          style: const TextStyle(fontSize: 11)),
                     ),
                     ButtonSegment(
                       value: RecapPeriod.monthly,
-                      label: Text('30D', style: TextStyle(fontSize: 11)),
+                      label: Text(l10n.statRecap30d,
+                          style: const TextStyle(fontSize: 11)),
                     ),
                   ],
                   selected: {_recapPeriod},
@@ -1096,7 +1178,7 @@ class _StatsScreenState extends State<StatsScreen>
             const SizedBox(height: 12),
             if (recap.loggedDays == 0)
               Text(
-                'No entries logged in this ${recap.period.label.toLowerCase()} window yet.',
+                l10n.statRecapEmpty(periodLabel.toLowerCase()),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               )
@@ -1107,22 +1189,22 @@ class _StatsScreenState extends State<StatsScreen>
                 children: [
                   _buildDigestPill(
                     theme,
-                    'Avg ${recap.avgMood.toStringAsFixed(2)}',
+                    l10n.statRecapAvg(recap.avgMood.toStringAsFixed(2)),
                     recap.moodDelta != null
-                        ? '${_formatDelta(recap.moodDelta)} vs prev'
-                        : '${recap.loggedDays}d',
+                        ? l10n.statRecapVsPrev(_formatDelta(recap.moodDelta))
+                        : '${recap.loggedDays}${l10n.statDayUnit}',
                     accent: deltaColor,
                   ),
                   _buildDigestPill(
                     theme,
-                    '${recap.totalCheckIns} check-ins',
-                    'Streak ${recap.currentStreak}d',
+                    l10n.statRecapCheckIns(recap.totalCheckIns),
+                    l10n.statRecapStreak(recap.currentStreak),
                   ),
                   if (recap.goalHitRatePct != null)
                     _buildDigestPill(
                       theme,
-                      '${recap.goalHitRatePct!.round()}% goals',
-                      'Habit target hit',
+                      l10n.statRecapGoals(recap.goalHitRatePct!.round()),
+                      l10n.statRecapHabitTargetHit,
                       accent: const Color(0xFF66BB6A),
                     ),
                 ],
@@ -1148,7 +1230,7 @@ class _StatsScreenState extends State<StatsScreen>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Peak Day',
+                                  l10n.statRecapPeakDay,
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: const Color(0xFF2DD4BF),
                                     fontWeight: FontWeight.w700,
@@ -1184,7 +1266,7 @@ class _StatsScreenState extends State<StatsScreen>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Toughest Day',
+                                  l10n.statRecapToughestDay,
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: scheme.error,
                                     fontWeight: FontWeight.w700,
@@ -1310,6 +1392,7 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildAnnualHeatmapCard(ThemeData theme, List<HeatmapDayCell> cells) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     const totalWeeks = 52;
     const cellSize = 11.0;
     const cellGap = 2.5;
@@ -1329,12 +1412,12 @@ class _StatsScreenState extends State<StatsScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '52-Week Mood Heatmap',
+                      l10n.statHeatmapTitle,
                       style: theme.textTheme.titleMedium
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     Text(
-                      '$loggedInYear logged days over the past year',
+                      l10n.statHeatmapSubtitle(loggedInYear),
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
@@ -1366,7 +1449,7 @@ class _StatsScreenState extends State<StatsScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: List.generate(7, (d) {
                       final show = d == 0 || d == 2 || d == 4;
-                      const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+                      final names = _weekdayInitials(l10n);
                       return SizedBox(
                         height: cellSize + cellGap,
                         child: Align(
@@ -1411,7 +1494,7 @@ class _StatsScreenState extends State<StatsScreen>
                                 padding: const EdgeInsets.only(bottom: cellGap),
                                 child: Tooltip(
                                   message: cell.score != null
-                                      ? '${cell.date}: ${MoodScore.fromValue(cell.score!).label} (${cell.score}/5)'
+                                      ? '${cell.date}: ${_moodLabel(l10n, MoodScore.fromValue(cell.score!))} (${cell.score}/5)'
                                       : cell.date,
                                   child: GestureDetector(
                                     onTap: (cell.score != null &&
@@ -1447,6 +1530,7 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildTimeOfDayCard(ThemeData theme, TimeOfDayMoodResult result) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: Padding(
@@ -1462,14 +1546,16 @@ class _StatsScreenState extends State<StatsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Time-of-Day Mood Curve',
+                        l10n.statTimeOfDayTitle,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       Text(
                         result.hasData
-                            ? 'From ${result.totalTimestampedCheckIns} timestamped check-ins'
-                            : 'Check-in timestamps unlock morning-to-night mood curves',
+                            ? l10n.statTimeOfDaySubtitleData(
+                                result.totalTimestampedCheckIns,
+                              )
+                            : l10n.statTimeOfDaySubtitleEmpty,
                         style: theme.textTheme.bodySmall
                             ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
@@ -1485,7 +1571,7 @@ class _StatsScreenState extends State<StatsScreen>
             const SizedBox(height: 14),
             if (!result.hasData)
               Text(
-                'Log new mood check-ins to record time-of-day patterns across morning, midday, afternoon, evening, and night.',
+                l10n.statTimeOfDayEmpty,
                 style:
                     TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
               )
@@ -1543,7 +1629,7 @@ class _StatsScreenState extends State<StatsScreen>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    b.label,
+                                    _periodLabel(l10n, b.key),
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
@@ -1571,8 +1657,10 @@ class _StatsScreenState extends State<StatsScreen>
                         getTooltipColor: (_) => scheme.surfaceContainerHigh,
                         getTooltipItem: (group, _, rod, __) {
                           final b = result.periods[group.x];
+                          final avgText =
+                              b.count > 0 ? b.avgMood.toStringAsFixed(2) : '—';
                           return BarTooltipItem(
-                            '${b.label} (${b.hourRangeLabel})\nAvg: ${b.count > 0 ? b.avgMood.toStringAsFixed(2) : "—"} (n=${b.count})',
+                            '${_periodLabel(l10n, b.key)} (${b.hourRangeLabel})\n${l10n.statTooltipAvg(avgText)} (n=${b.count})',
                             TextStyle(
                               color: scheme.onSurface,
                               fontSize: 11.5,
@@ -1613,6 +1701,7 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildMoodRecoveryCard(ThemeData theme, MoodRecoveryModel recovery) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: Padding(
@@ -1628,12 +1717,12 @@ class _StatsScreenState extends State<StatsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Mood Recovery & Rebound',
+                        l10n.statMoodRecoveryTitle,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       Text(
-                        'Rebound from low days (≤2) to good (≥4) within 1–2 days',
+                        l10n.statMoodRecoverySubtitle,
                         style: theme.textTheme.bodySmall
                             ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
@@ -1648,8 +1737,8 @@ class _StatsScreenState extends State<StatsScreen>
             if (recovery.evaluableLowDays == 0)
               Text(
                 recovery.lowDayCount == 0
-                    ? 'No low mood days (score ≤ 2) in this period — steady sailing!'
-                    : 'Log follow-up days after low mood days to model your rebound rate.',
+                    ? l10n.statMoodRecoveryNoLowDays
+                    : l10n.statMoodRecoveryNeedFollowUp,
                 style:
                     TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
               )
@@ -1664,24 +1753,29 @@ class _StatsScreenState extends State<StatsScreen>
                 children: [
                   _buildCompactTile(
                     theme,
-                    '1–2d Rebound Rate',
+                    l10n.statReboundRateTitle,
                     '${recovery.reboundProbabilityPct.round()}%',
-                    '${recovery.reboundedCount} of ${recovery.evaluableLowDays} low days',
+                    l10n.statReboundOfLowDays(
+                      recovery.reboundedCount,
+                      recovery.evaluableLowDays,
+                    ),
                   ),
                   _buildCompactTile(
                     theme,
-                    'Avg Recovery Time',
+                    l10n.statAvgRecoveryTimeTitle,
                     recovery.avgRecoveryDays != null
-                        ? '${recovery.avgRecoveryDays!.toStringAsFixed(1)} days'
+                        ? l10n.statDaysValue(
+                            recovery.avgRecoveryDays!.toStringAsFixed(1),
+                          )
                         : '—',
-                    '${recovery.lowDayCount} total low days',
+                    l10n.statTotalLowDays(recovery.lowDayCount),
                   ),
                 ],
               ),
               if (recovery.topRecoveryTags.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Top Rebound-Associated Tags',
+                  l10n.statTopReboundTags,
                   style: theme.textTheme.labelMedium
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
@@ -1695,8 +1789,8 @@ class _StatsScreenState extends State<StatsScreen>
                         '${t.name} · ${t.reboundRatePct.round()}% (${t.reboundCount}/${t.totalLowWindowCount})',
                         style: const TextStyle(fontSize: 11.5),
                       ),
-                      backgroundColor: const Color(0xFF2DD4BF)
-                          .withValues(alpha: 0.16),
+                      backgroundColor:
+                          const Color(0xFF2DD4BF).withValues(alpha: 0.16),
                       side: BorderSide(
                         color: const Color(0xFF2DD4BF).withValues(alpha: 0.45),
                       ),
@@ -1718,6 +1812,7 @@ class _StatsScreenState extends State<StatsScreen>
     List<MoodTimelinePoint> timeline,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     final dailySpots = <FlSpot>[];
     final maSpots = <FlSpot>[];
     for (int i = 0; i < timeline.length; i++) {
@@ -1748,7 +1843,8 @@ class _StatsScreenState extends State<StatsScreen>
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -1758,7 +1854,8 @@ class _StatsScreenState extends State<StatsScreen>
               reservedSize: 22,
               getTitlesWidget: (val, _) => Text(
                 val.toInt().toString(),
-                style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+                style:
+                    TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
               ),
             ),
           ),
@@ -1809,10 +1906,11 @@ class _StatsScreenState extends State<StatsScreen>
                 if (entry.key > 0) return null;
                 final idx = spot.x.round().clamp(0, timeline.length - 1);
                 final pt = timeline[idx];
-                final maText =
-                    pt.ma7 != null ? '\n7d MA: ${pt.ma7!.toStringAsFixed(2)}' : '';
+                final maText = pt.ma7 != null
+                    ? '\n${l10n.statLegend7dMa}: ${pt.ma7!.toStringAsFixed(2)}'
+                    : '';
                 return LineTooltipItem(
-                  '${pt.date}\nMood: ${pt.score}/5 (${MoodScore.fromValue(pt.score).label})$maText',
+                  '${pt.date}\n${l10n.statTooltipMoodLine(pt.score, _moodLabel(l10n, MoodScore.fromValue(pt.score)))}$maText',
                   TextStyle(
                     color: scheme.onSurface,
                     fontSize: 11.5,
@@ -1833,8 +1931,7 @@ class _StatsScreenState extends State<StatsScreen>
             dotData: FlDotData(
               show: timeline.length <= 35,
               getDotPainter: (spot, _, __, idx) {
-                final score =
-                    timeline[idx.clamp(0, timeline.length - 1)].score;
+                final score = timeline[idx.clamp(0, timeline.length - 1)].score;
                 return FlDotCirclePainter(
                   radius: 3.5,
                   color: widget.palette.getColorForScore(score),
@@ -1871,6 +1968,7 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildWeekdayChart(ThemeData theme, List<WeekdayMetric> weekdays) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return BarChart(
       BarChartData(
         minY: 0,
@@ -1887,7 +1985,8 @@ class _StatsScreenState extends State<StatsScreen>
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -1916,7 +2015,7 @@ class _StatsScreenState extends State<StatsScreen>
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    weekdays[i].label,
+                    _weekdayShort(l10n, weekdays[i].weekday),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -1933,8 +2032,9 @@ class _StatsScreenState extends State<StatsScreen>
             getTooltipColor: (_) => scheme.surfaceContainerHigh,
             getTooltipItem: (group, _, rod, __) {
               final w = weekdays[group.x];
+              final avgText = w.count > 0 ? w.avg.toStringAsFixed(2) : '—';
               return BarTooltipItem(
-                '${w.label}\nAvg: ${w.count > 0 ? w.avg.toStringAsFixed(2) : "—"} (${w.count}d)',
+                '${_weekdayShort(l10n, w.weekday)}\n${l10n.statTooltipAvg(avgText)} (${w.count}${l10n.statDayUnit})',
                 TextStyle(
                   color: scheme.onSurface,
                   fontSize: 11.5,
@@ -1976,6 +2076,7 @@ class _StatsScreenState extends State<StatsScreen>
     List<DayEntry> currentEntries,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     final filtered = _nextDayCarryover
         ? (drivers.where((d) => d.nextDayDelta != null).toList()
@@ -1984,7 +2085,8 @@ class _StatsScreenState extends State<StatsScreen>
         : drivers;
 
     final boosters = filtered
-        .where((d) => (_nextDayCarryover ? (d.nextDayDelta ?? 0) : d.delta) >= 0)
+        .where(
+            (d) => (_nextDayCarryover ? (d.nextDayDelta ?? 0) : d.delta) >= 0)
         .take(6)
         .toList();
     final drainers = filtered
@@ -2007,11 +2109,15 @@ class _StatsScreenState extends State<StatsScreen>
     // Frequent tags count
     final tagCounts = <String, ({bool isEmotion, int count})>{};
     for (final e in currentEntries) {
-      for (final t in e.tags.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
+      for (final t
+          in e.tags.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
         final prev = tagCounts[t];
         tagCounts[t] = (isEmotion: false, count: (prev?.count ?? 0) + 1);
       }
-      for (final em in e.emotions.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet()) {
+      for (final em in e.emotions
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toSet()) {
         final prev = tagCounts[em];
         tagCounts[em] = (isEmotion: true, count: (prev?.count ?? 0) + 1);
       }
@@ -2029,9 +2135,10 @@ class _StatsScreenState extends State<StatsScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Same-Day Impact')),
-                  ButtonSegment(value: true, label: Text('Next-Day (Lag-1)')),
+                segments: [
+                  ButtonSegment(
+                      value: false, label: Text(l10n.statSameDayImpact)),
+                  ButtonSegment(value: true, label: Text(l10n.statNextDayLag1)),
                 ],
                 selected: {_nextDayCarryover},
                 showSelectedIcon: false,
@@ -2043,7 +2150,7 @@ class _StatsScreenState extends State<StatsScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Min sample size',
+                    l10n.statMinSampleSize,
                     style: theme.textTheme.labelMedium
                         ?.copyWith(color: scheme.onSurfaceVariant),
                   ),
@@ -2051,7 +2158,8 @@ class _StatsScreenState extends State<StatsScreen>
                     spacing: 6,
                     children: [1, 2, 3, 5, 7].map((n) {
                       return ChoiceChip(
-                        label: Text('n≥$n', style: const TextStyle(fontSize: 11.5)),
+                        label: Text('n≥$n',
+                            style: const TextStyle(fontSize: 11.5)),
                         selected: _minSamples == n,
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2077,26 +2185,26 @@ class _StatsScreenState extends State<StatsScreen>
             children: [
               Text(
                 _nextDayCarryover
-                    ? 'Next-Day Carryover Impact'
-                    : 'Mood Boosters & Drainers',
+                    ? l10n.statNextDayCarryoverTitle
+                    : l10n.statMoodBoostersDrainersTitle,
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.bold),
               ),
               Text(
-                'Delta from baseline (${overview.avgMood.toStringAsFixed(2)}) · two-tailed p-values · n < 7 muted',
+                l10n.statDriversSubtitle(overview.avgMood.toStringAsFixed(2)),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
               if (filtered.isEmpty)
                 Text(
-                  'Not enough repeated tags in this range yet. Lower min samples or log more days.',
+                  l10n.statDriversEmpty,
                   style:
                       TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
               else ...[
                 if (boosters.isNotEmpty) ...[
-                  _buildDriverSectionTitle(theme, 'Top Boosters',
+                  _buildDriverSectionTitle(theme, l10n.statTopBoosters,
                       const Color(0xFF2DD4BF), Icons.trending_up_rounded),
                   const SizedBox(height: 8),
                   ...boosters
@@ -2105,8 +2213,8 @@ class _StatsScreenState extends State<StatsScreen>
                 if (boosters.isNotEmpty && drainers.isNotEmpty)
                   const SizedBox(height: 14),
                 if (drainers.isNotEmpty) ...[
-                  _buildDriverSectionTitle(theme, 'Mood Drainers', scheme.error,
-                      Icons.trending_down_rounded),
+                  _buildDriverSectionTitle(theme, l10n.statMoodDrainers,
+                      scheme.error, Icons.trending_down_rounded),
                   const SizedBox(height: 8),
                   ...drainers.map(
                       (d) => _buildDriverRow(theme, d, maxAbsDelta, false)),
@@ -2131,19 +2239,19 @@ class _StatsScreenState extends State<StatsScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Frequent Tags & Emotions',
+                l10n.statFrequentTagsTitle,
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.bold),
               ),
               Text(
-                'Tap any chip to cross-filter all statistics',
+                l10n.statFrequentTagsSubtitle,
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
               if (sortedTags.isEmpty)
                 Text(
-                  'No tags logged in this period.',
+                  l10n.statNoTagsLogged,
                   style:
                       TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
@@ -2206,9 +2314,8 @@ class _StatsScreenState extends State<StatsScreen>
     final avg =
         _nextDayCarryover ? (driver.nextDayAvg ?? driver.avg) : driver.avg;
     final pVal = _nextDayCarryover ? driver.nextDayPValue : driver.pValue;
-    final isLow = _nextDayCarryover
-        ? driver.isNextDayLowSample
-        : driver.isLowSample;
+    final isLow =
+        _nextDayCarryover ? driver.isNextDayLowSample : driver.isLowSample;
     final isSignificant = pVal != null && pVal < 0.05 && !isLow;
     final ratio = (val.abs() / maxAbsDelta).clamp(0.06, 1.0);
     final accent = positive ? const Color(0xFF2DD4BF) : scheme.error;
@@ -2249,7 +2356,12 @@ class _StatsScreenState extends State<StatsScreen>
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${_formatDelta(val)} (avg ${avg.toStringAsFixed(1)}, n=$count$rText)',
+                  context.l10n.statDriverAvgLabel(
+                    _formatDelta(val),
+                    avg.toStringAsFixed(1),
+                    count,
+                    rText,
+                  ),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -2280,6 +2392,7 @@ class _StatsScreenState extends State<StatsScreen>
     List<TagCoOccurrencePair> pairs,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: Padding(
@@ -2288,28 +2401,27 @@ class _StatsScreenState extends State<StatsScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Tag Co-Occurrence Pairs',
+              l10n.statCoOccurrenceTitle,
               style: theme.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.bold),
             ),
             Text(
-              'Tags & emotions most frequently logged together',
+              l10n.statCoOccurrenceSubtitle,
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             if (pairs.isEmpty)
               Text(
-                'Log days with multiple tags or emotions to reveal co-occurrence pairs.',
+                l10n.statCoOccurrenceEmpty,
                 style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
               )
             else
               ...pairs.take(8).map((pair) {
                 final moodColor = widget.palette
                     .getColorForScore(pair.avgMood.round().clamp(1, 5));
-                final deltaColor = pair.delta >= 0
-                    ? const Color(0xFF2DD4BF)
-                    : scheme.error;
+                final deltaColor =
+                    pair.delta >= 0 ? const Color(0xFF2DD4BF) : scheme.error;
                 return Opacity(
                   opacity: pair.isLowSample ? 0.72 : 1.0,
                   child: Padding(
@@ -2320,8 +2432,8 @@ class _StatsScreenState extends State<StatsScreen>
                         vertical: 9,
                       ),
                       decoration: BoxDecoration(
-                        color:
-                            scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                        color: scheme.surfaceContainerHighest
+                            .withValues(alpha: 0.4),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
@@ -2395,6 +2507,7 @@ class _StatsScreenState extends State<StatsScreen>
     List<BiometricMetricCorrelation> healthCorrs,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     return [
       // Section A: Habits Card
@@ -2407,11 +2520,12 @@ class _StatsScreenState extends State<StatsScreen>
             children: [
               Row(
                 children: [
-                  Icon(Icons.checklist_rounded, color: scheme.primary, size: 20),
+                  Icon(Icons.checklist_rounded,
+                      color: scheme.primary, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Habit Volume & Mood Impact',
+                      l10n.statHabitVolumeTitle,
                       style: theme.textTheme.titleMedium
                           ?.copyWith(fontWeight: FontWeight.bold),
                     ),
@@ -2423,7 +2537,7 @@ class _StatsScreenState extends State<StatsScreen>
               const SizedBox(height: 10),
               if (activeHabit == null)
                 Text(
-                  'Create Counter or Duration habits in Settings → Tags & Categories and log days to view habit insights.',
+                  l10n.statHabitEmpty,
                   style:
                       TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
@@ -2433,10 +2547,14 @@ class _StatsScreenState extends State<StatsScreen>
                   runSpacing: 6,
                   children: habits.map((h) {
                     return ChoiceChip(
-                      label: Text(h.name, style: const TextStyle(fontSize: 12)),
+                      label: Text(
+                        CategoryDisplayHelper.localizedName(h.name, l10n),
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       selected: h.id == activeHabit.id,
                       visualDensity: VisualDensity.compact,
-                      onSelected: (_) => setState(() => _selectedHabitId = h.id),
+                      onSelected: (_) =>
+                          setState(() => _selectedHabitId = h.id),
                     );
                   }).toList(),
                 ),
@@ -2451,41 +2569,58 @@ class _StatsScreenState extends State<StatsScreen>
                   children: [
                     _buildCompactTile(
                       theme,
-                      'Total Volume',
+                      l10n.statTotalVolume,
                       StatsAnalytics.formatHabitValue(
                         activeHabit.totalValue,
                         activeHabit.type,
                         activeHabit.unit,
                       ),
-                      '${activeHabit.activeDays} active days',
+                      l10n.statActiveDaysCount(activeHabit.activeDays),
                     ),
                     _buildCompactTile(
                       theme,
-                      activeHabit.hasGoal ? 'Goal Hit Rate' : 'Completion',
+                      activeHabit.hasGoal
+                          ? l10n.statGoalHitRate
+                          : l10n.statCompletion,
                       activeHabit.hasGoal && activeHabit.goalHitPct != null
                           ? '${activeHabit.goalHitPct!.round()}%'
                           : '${activeHabit.completionPct.round()}%',
                       activeHabit.hasGoal
-                          ? 'Target ${StatsAnalytics.formatHabitValue(activeHabit.goalValue!, activeHabit.type, activeHabit.unit)}/${activeHabit.goalPeriod == 'weekly' ? 'wk' : 'd'}'
-                          : 'Streak ${activeHabit.currentStreak}d (Best ${activeHabit.bestStreak}d)',
+                          ? l10n.statTargetPerPeriod(
+                              StatsAnalytics.formatHabitValue(
+                                activeHabit.goalValue!,
+                                activeHabit.type,
+                                activeHabit.unit,
+                              ),
+                              activeHabit.goalPeriod == 'weekly'
+                                  ? l10n.statPeriodWk
+                                  : l10n.statPeriodDay,
+                            )
+                          : l10n.statStreakAndBest(
+                              activeHabit.currentStreak,
+                              activeHabit.bestStreak,
+                            ),
                     ),
                     _buildCompactTile(
                       theme,
-                      'Mood Delta',
+                      l10n.statMoodDelta,
                       _formatDelta(activeHabit.moodDelta),
                       activeHabit.pearsonR != null
                           ? 'r=${_formatR(activeHabit.pearsonR)} · ${StatsAnalytics.formatPValue(activeHabit.pValue)}'
-                          : 'Need more logs for r',
+                          : l10n.statNeedMoreLogsForR,
                     ),
                     _buildCompactTile(
                       theme,
-                      'Avg / Active Day',
+                      l10n.statAvgActiveDay,
                       StatsAnalytics.formatHabitValue(
                         activeHabit.avgWhenActive,
                         activeHabit.type,
                         activeHabit.unit,
                       ),
-                      'Streak ${activeHabit.currentStreak}d (Best ${activeHabit.bestStreak}d)',
+                      l10n.statStreakAndBest(
+                        activeHabit.currentStreak,
+                        activeHabit.bestStreak,
+                      ),
                     ),
                   ],
                 ),
@@ -2497,7 +2632,7 @@ class _StatsScreenState extends State<StatsScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Daily Habit Timeline',
+                        l10n.statDailyHabitTimeline,
                         style: theme.textTheme.labelLarge
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
@@ -2505,8 +2640,8 @@ class _StatsScreenState extends State<StatsScreen>
                         _buildLegendDot(
                           const Color(0xFF2DD4BF),
                           activeHabit.goalPeriod == 'weekly'
-                              ? 'Daily Pace Target'
-                              : 'Goal Target',
+                              ? l10n.statDailyPaceTarget
+                              : l10n.statGoalTarget,
                         ),
                     ],
                   ),
@@ -2520,14 +2655,15 @@ class _StatsScreenState extends State<StatsScreen>
                 if (activeHabit.dosageTiers.length >= 2) ...[
                   const SizedBox(height: 14),
                   Text(
-                    'Dosage Tier vs. Average Mood',
+                    l10n.statDosageTierTitle,
                     style: theme.textTheme.labelLarge
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 165,
-                    child: _buildHabitDosageChart(theme, activeHabit.dosageTiers),
+                    child:
+                        _buildHabitDosageChart(theme, activeHabit.dosageTiers),
                   ),
                 ],
               ],
@@ -2560,7 +2696,7 @@ class _StatsScreenState extends State<StatsScreen>
                           color: Color(0xFFEF5350), size: 20),
                       const SizedBox(width: 8),
                       Text(
-                        'Heart Rate & Mood',
+                        l10n.statHeartRateMoodTitle,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
@@ -2577,9 +2713,7 @@ class _StatsScreenState extends State<StatsScreen>
               const SizedBox(height: 10),
               if (biometrics.daysWithHr == 0)
                 Text(
-                  _loadingHr
-                      ? 'Loading daily heart rate history...'
-                      : 'No daily heart rate history in this range yet. Pair your Wear OS watch or BLE monitor in the Heart Rate tab.',
+                  _loadingHr ? l10n.statLoadingHrHistory : l10n.statNoHrHistory,
                   style:
                       TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                 )
@@ -2594,31 +2728,31 @@ class _StatsScreenState extends State<StatsScreen>
                   children: [
                     _buildCompactTile(
                       theme,
-                      'Avg Resting (p10)',
+                      l10n.statAvgRestingP10,
                       '${biometrics.avgRestingBpm.round()} bpm',
                       biometrics.restingVsMoodR != null
                           ? 'r=${_formatR(biometrics.restingVsMoodR)} · ${StatsAnalytics.formatPValue(biometrics.restingVsMoodPValue)}'
-                          : '${biometrics.overlapDays} matched days',
+                          : l10n.statMatchedDays(biometrics.overlapDays),
                     ),
                     _buildCompactTile(
                       theme,
-                      'Avg Daily BPM',
+                      l10n.statAvgDailyBpm,
                       '${biometrics.avgDailyBpm.round()} bpm',
                       biometrics.avgVsMoodR != null
                           ? 'r=${_formatR(biometrics.avgVsMoodR)} · ${StatsAnalytics.formatPValue(biometrics.avgVsMoodPValue)}'
-                          : '${biometrics.daysWithHr} HR days',
+                          : l10n.statHrDaysCount(biometrics.daysWithHr),
                     ),
                     _buildCompactTile(
                       theme,
-                      'Peak Recorded',
+                      l10n.statPeakRecorded,
                       '${biometrics.peakBpm} bpm',
-                      'Max in ${_timeRange.label}',
+                      l10n.statMaxInRange(_timeRange.localizedLabel(l10n)),
                     ),
                     _buildCompactTile(
                       theme,
-                      'Cardio + Peak',
+                      l10n.statCardioPlusPeak,
                       '${biometrics.cardioPlusPeakMin.round()} min',
-                      '≥120 BPM time',
+                      l10n.statCardioThreshold,
                     ),
                   ],
                 ),
@@ -2628,17 +2762,20 @@ class _StatsScreenState extends State<StatsScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Daily Resting / Avg / Max BPM',
+                        l10n.statDailyBpmChartTitle,
                         style: theme.textTheme.labelLarge
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       Row(
                         children: [
-                          _buildLegendDot(const Color(0xFF66BB6A), 'Rest'),
+                          _buildLegendDot(
+                              const Color(0xFF66BB6A), l10n.statLegendRest),
                           const SizedBox(width: 8),
-                          _buildLegendDot(const Color(0xFFFFA726), 'Avg'),
+                          _buildLegendDot(
+                              const Color(0xFFFFA726), l10n.statLegendAvg),
                           const SizedBox(width: 8),
-                          _buildLegendDot(const Color(0xFFEF5350), 'Max'),
+                          _buildLegendDot(
+                              const Color(0xFFEF5350), l10n.statLegendMax),
                         ],
                       ),
                     ],
@@ -2657,7 +2794,7 @@ class _StatsScreenState extends State<StatsScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'HR Zones Breakdown (min/day)',
+                        l10n.statHrZonesTitle,
                         style: theme.textTheme.labelLarge
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
@@ -2668,10 +2805,14 @@ class _StatsScreenState extends State<StatsScreen>
                     spacing: 10,
                     runSpacing: 4,
                     children: [
-                      _buildLegendDot(const Color(0xFF2DD4BF), 'Resting'),
-                      _buildLegendDot(const Color(0xFF38BDF8), 'Light'),
-                      _buildLegendDot(const Color(0xFFFFA726), 'Cardio'),
-                      _buildLegendDot(const Color(0xFFEF5350), 'Peak'),
+                      _buildLegendDot(
+                          const Color(0xFF2DD4BF), l10n.statZoneResting),
+                      _buildLegendDot(
+                          const Color(0xFF38BDF8), l10n.statZoneLight),
+                      _buildLegendDot(
+                          const Color(0xFFFFA726), l10n.statZoneCardio),
+                      _buildLegendDot(
+                          const Color(0xFFEF5350), l10n.statZonePeak),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -2695,7 +2836,7 @@ class _StatsScreenState extends State<StatsScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'BPM × Mood Scatter & Trend',
+                              l10n.statBpmMoodScatterTitle,
                               style: theme.textTheme.labelLarge
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
@@ -2710,15 +2851,16 @@ class _StatsScreenState extends State<StatsScreen>
                         ),
                       ),
                       SegmentedButton<bool>(
-                        segments: const [
+                        segments: [
                           ButtonSegment(
                             value: false,
-                            label: Text('Avg', style: TextStyle(fontSize: 10.5)),
+                            label: Text(l10n.statLegendAvg,
+                                style: const TextStyle(fontSize: 10.5)),
                           ),
                           ButtonSegment(
                             value: true,
-                            label:
-                                Text('Rest', style: TextStyle(fontSize: 10.5)),
+                            label: Text(l10n.statLegendRest,
+                                style: const TextStyle(fontSize: 10.5)),
                           ),
                         ],
                         selected: {_scatterUseRestingBpm},
@@ -2752,6 +2894,7 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildHabitTimelineChart(ThemeData theme, HabitInsightMetric habit) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     final pts = habit.dailyPoints;
     final spots = <FlSpot>[];
     double maxVal = 1.0;
@@ -2765,12 +2908,14 @@ class _StatsScreenState extends State<StatsScreen>
     if (habit.hasGoal && habit.goalValue != null) {
       if (habit.goalPeriod == 'daily') {
         targetLineY = habit.goalValue!;
-        targetLabel =
-            'Goal ${StatsAnalytics.formatHabitValue(targetLineY, habit.type, habit.unit)}';
+        targetLabel = l10n.statGoalWithVal(
+          StatsAnalytics.formatHabitValue(targetLineY, habit.type, habit.unit),
+        );
       } else if (habit.goalPeriod == 'weekly') {
         targetLineY = habit.goalValue! / 7.0;
-        targetLabel =
-            'Pace ${StatsAnalytics.formatHabitValue(targetLineY, habit.type, habit.unit)}/d';
+        targetLabel = l10n.statPaceWithVal(
+          StatsAnalytics.formatHabitValue(targetLineY, habit.type, habit.unit),
+        );
       }
       if (targetLineY != null && targetLineY > maxVal) {
         maxVal = targetLineY;
@@ -2811,13 +2956,14 @@ class _StatsScreenState extends State<StatsScreen>
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF2DD4BF),
                   ),
-                  labelResolver: (_) => targetLabel ?? 'Goal',
+                  labelResolver: (_) => targetLabel ?? l10n.statGoalLabel,
                 ),
               ),
           ],
         ),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -2825,11 +2971,8 @@ class _StatsScreenState extends State<StatsScreen>
               showTitles: true,
               reservedSize: 34,
               getTitlesWidget: (v, _) => Text(
-                v == v.roundToDouble()
-                    ? '${v.round()}'
-                    : v.toStringAsFixed(1),
-                style:
-                    TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+                v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1),
+                style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
               ),
             ),
           ),
@@ -2851,8 +2994,8 @@ class _StatsScreenState extends State<StatsScreen>
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     short,
-                    style:
-                        TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+                    style: TextStyle(
+                        fontSize: 9.5, color: scheme.onSurfaceVariant),
                   ),
                 );
               },
@@ -2872,7 +3015,7 @@ class _StatsScreenState extends State<StatsScreen>
                   habit.unit,
                 );
                 return LineTooltipItem(
-                  '${pt.date}\n$valText · Mood ${pt.mood}/5',
+                  '${pt.date}\n$valText · ${l10n.statMoodScoreInline(pt.mood)}',
                   TextStyle(
                     color: scheme.onSurface,
                     fontSize: 11,
@@ -2917,6 +3060,7 @@ class _StatsScreenState extends State<StatsScreen>
     List<HabitCorrelationCell> matrix,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: Padding(
@@ -2933,12 +3077,12 @@ class _StatsScreenState extends State<StatsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Habit × Habit Correlation Matrix',
+                        l10n.statHabitMatrixTitle,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       Text(
-                        'Pairwise Pearson r with two-tailed p-values',
+                        l10n.statHabitMatrixSubtitle,
                         style: theme.textTheme.bodySmall
                             ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
@@ -2953,8 +3097,9 @@ class _StatsScreenState extends State<StatsScreen>
               final accent = r == null
                   ? scheme.outline
                   : (r >= 0 ? const Color(0xFF2DD4BF) : scheme.error);
-              final sig =
-                  cell.pValue != null && cell.pValue! < 0.05 && !cell.isLowSample;
+              final sig = cell.pValue != null &&
+                  cell.pValue! < 0.05 &&
+                  !cell.isLowSample;
               return Opacity(
                 opacity: cell.isLowSample ? 0.7 : 1.0,
                 child: Padding(
@@ -2966,7 +3111,7 @@ class _StatsScreenState extends State<StatsScreen>
                         children: [
                           Expanded(
                             child: Text(
-                              '${cell.habitAName}  ×  ${cell.habitBName}',
+                              '${CategoryDisplayHelper.localizedName(cell.habitAName, l10n)}  ×  ${CategoryDisplayHelper.localizedName(cell.habitBName, l10n)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -3044,7 +3189,8 @@ class _StatsScreenState extends State<StatsScreen>
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -3074,8 +3220,8 @@ class _StatsScreenState extends State<StatsScreen>
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     short,
-                    style:
-                        TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+                    style: TextStyle(
+                        fontSize: 9.5, color: scheme.onSurfaceVariant),
                   ),
                 );
               },
@@ -3088,7 +3234,7 @@ class _StatsScreenState extends State<StatsScreen>
             getTooltipItem: (group, _, rod, __) {
               final d = visible[group.x];
               return BarTooltipItem(
-                '${d.date}\nRest ${d.zoneRestingMin.round()}m · Light ${d.zoneLightMin.round()}m\nCardio ${d.zoneCardioMin.round()}m · Peak ${d.zonePeakMin.round()}m',
+                '${d.date}\n${context.l10n.statZoneTooltip(d.zoneRestingMin.round(), d.zoneLightMin.round(), d.zoneCardioMin.round(), d.zonePeakMin.round())}',
                 TextStyle(
                   color: scheme.onSurface,
                   fontSize: 10.5,
@@ -3140,7 +3286,7 @@ class _StatsScreenState extends State<StatsScreen>
     if (matched.length < 2) {
       return Center(
         child: Text(
-          'Need at least 2 overlapping HR + mood days.',
+          context.l10n.statScatterNeedOverlap,
           style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
         ),
       );
@@ -3189,7 +3335,8 @@ class _StatsScreenState extends State<StatsScreen>
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -3197,11 +3344,12 @@ class _StatsScreenState extends State<StatsScreen>
               showTitles: true,
               interval: 1,
               reservedSize: 22,
-              getTitlesWidget: (v, _) => v >= 1 && v <= 5 && v == v.roundToDouble()
-                  ? Text('${v.toInt()}',
-                      style: TextStyle(
-                          fontSize: 10, color: scheme.onSurfaceVariant))
-                  : const SizedBox.shrink(),
+              getTitlesWidget: (v, _) =>
+                  v >= 1 && v <= 5 && v == v.roundToDouble()
+                      ? Text('${v.toInt()}',
+                          style: TextStyle(
+                              fontSize: 10, color: scheme.onSurfaceVariant))
+                      : const SizedBox.shrink(),
             ),
           ),
           bottomTitles: AxisTitles(
@@ -3228,7 +3376,7 @@ class _StatsScreenState extends State<StatsScreen>
                 final idx = s.spotIndex.clamp(0, points.length - 1);
                 final pt = points[idx];
                 return LineTooltipItem(
-                  '${pt.date}\n${pt.x.round()} bpm · Mood ${pt.mood}/5',
+                  '${pt.date}\n${context.l10n.statBpmTooltip(pt.x.round(), pt.mood)}',
                   TextStyle(
                     color: scheme.onSurface,
                     fontSize: 11,
@@ -3276,6 +3424,7 @@ class _StatsScreenState extends State<StatsScreen>
     List<BiometricMetricCorrelation> corrs,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     final hasAny = corrs.any((c) => c.sampleCount > 0);
 
     return Card(
@@ -3295,12 +3444,12 @@ class _StatsScreenState extends State<StatsScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Sleep, Steps & HRV (RMSSD) × Mood',
+                        l10n.statHealthCorrTitle,
                         style: theme.textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                       Text(
-                        'Daily health telemetry correlations with two-tailed p-values',
+                        l10n.statHealthCorrSubtitle,
                         style: theme.textTheme.bodySmall
                             ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
@@ -3312,7 +3461,7 @@ class _StatsScreenState extends State<StatsScreen>
             const SizedBox(height: 12),
             if (!hasAny)
               Text(
-                'Sync Health Connect (sleep & steps) or stream HRV (RMSSD) from a BLE/Wear OS monitor to unlock wellness correlations.',
+                l10n.statHealthCorrEmpty,
                 style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
               )
             else
@@ -3328,6 +3477,8 @@ class _StatsScreenState extends State<StatsScreen>
     BiometricMetricCorrelation corr,
   ) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
     final icon = switch (corr.metricKey) {
       'sleep_minutes' => Icons.bedtime_rounded,
       'steps' => Icons.directions_walk_rounded,
@@ -3338,7 +3489,7 @@ class _StatsScreenState extends State<StatsScreen>
           ? '${corr.avgValue.round() ~/ 60}h ${corr.avgValue.round() % 60}m'
           : '—',
       'steps' => corr.sampleCount > 0
-          ? NumberFormat.decimalPattern().format(corr.avgValue.round())
+          ? NumberFormat.decimalPattern(localeTag).format(corr.avgValue.round())
           : '—',
       _ => corr.sampleCount > 0 ? '${corr.avgValue.round()} ms' : '—',
     };
@@ -3371,7 +3522,7 @@ class _StatsScreenState extends State<StatsScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          corr.label,
+                          _healthMetricLabel(l10n, corr.metricKey, corr.label),
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
@@ -3379,8 +3530,11 @@ class _StatsScreenState extends State<StatsScreen>
                         ),
                         Text(
                           corr.sampleCount > 0
-                              ? 'Avg $avgFormatted · n=${corr.sampleCount} days'
-                              : 'No data in this range',
+                              ? l10n.statAvgDaysLabel(
+                                  avgFormatted,
+                                  corr.sampleCount,
+                                )
+                              : l10n.statNoDataInRange,
                           style: theme.textTheme.labelSmall
                               ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
@@ -3394,7 +3548,7 @@ class _StatsScreenState extends State<StatsScreen>
                         Text(
                           corr.pearsonR != null
                               ? 'r = ${_formatR(corr.pearsonR)}'
-                              : 'Need ≥3d',
+                              : l10n.statNeed3Days,
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
@@ -3471,7 +3625,8 @@ class _StatsScreenState extends State<StatsScreen>
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -3479,16 +3634,15 @@ class _StatsScreenState extends State<StatsScreen>
               showTitles: true,
               interval: 2,
               reservedSize: 20,
-              getTitlesWidget: (v, _) =>
-                  (v == 1 || v == 3 || v == 5)
-                      ? Text('${v.toInt()}',
-                          style: TextStyle(
-                              fontSize: 9.5, color: scheme.onSurfaceVariant))
-                      : const SizedBox.shrink(),
+              getTitlesWidget: (v, _) => (v == 1 || v == 3 || v == 5)
+                  ? Text('${v.toInt()}',
+                      style: TextStyle(
+                          fontSize: 9.5, color: scheme.onSurfaceVariant))
+                  : const SizedBox.shrink(),
             ),
           ),
-          bottomTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false)),
+          bottomTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),
         lineBarsData: [
           LineChartBarData(
@@ -3540,7 +3694,8 @@ class _StatsScreenState extends State<StatsScreen>
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -3633,7 +3788,8 @@ class _StatsScreenState extends State<StatsScreen>
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
@@ -3676,9 +3832,11 @@ class _StatsScreenState extends State<StatsScreen>
                 if (entry.key > 0) return null;
                 final idx = entry.value.x.round().clamp(0, days.length - 1);
                 final d = days[idx];
-                final moodLine = d.mood != null ? '\nMood: ${d.mood}/5' : '';
+                final moodLine = d.mood != null
+                    ? '\n${context.l10n.statMoodScoreInline(d.mood!)}'
+                    : '';
                 return LineTooltipItem(
-                  '${d.date}\nRest: ${d.restingBpm} · Avg: ${d.avgBpm.round()} · Max: ${d.maxBpm}$moodLine',
+                  '${d.date}\n${context.l10n.statBiometricsTooltip(d.restingBpm, d.avgBpm.round(), d.maxBpm)}$moodLine',
                   TextStyle(
                       color: scheme.onSurface,
                       fontSize: 11,
@@ -3721,8 +3879,7 @@ class _StatsScreenState extends State<StatsScreen>
     final bg = significant
         ? const Color(0xFF2DD4BF).withValues(alpha: 0.16)
         : scheme.surfaceContainerHighest;
-    final fg =
-        significant ? const Color(0xFF2DD4BF) : scheme.onSurfaceVariant;
+    final fg = significant ? const Color(0xFF2DD4BF) : scheme.onSurfaceVariant;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
       decoration: BoxDecoration(
@@ -3743,8 +3900,12 @@ class _StatsScreenState extends State<StatsScreen>
 
   Widget _buildLowSampleBadge(ThemeData theme, int n) {
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
     return Tooltip(
-      message: 'Small sample size (n=$n < ${StatsAnalytics.lowSampleThreshold})',
+      message: l10n.statSmallSampleTooltip(
+        n,
+        StatsAnalytics.lowSampleThreshold,
+      ),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
         decoration: BoxDecoration(
@@ -3755,7 +3916,7 @@ class _StatsScreenState extends State<StatsScreen>
           ),
         ),
         child: Text(
-          'Low n ($n)',
+          l10n.statLowSampleBadge(n),
           style: TextStyle(
             fontSize: 9.5,
             fontWeight: FontWeight.w600,

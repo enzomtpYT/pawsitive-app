@@ -1,0 +1,311 @@
+{
+  "setAAppLockTitle": "Pawsitive is Locked",
+  "setAAppLockSubtitle": "Biometric security is enabled to keep your personal journal and memories safe.",
+  "setAAppLockUnlockButton": "Unlock Now",
+  "setAPaletteCreateTitle": "Create Custom Palette",
+  "setAPaletteNameLabel": "Palette Name",
+  "setAPaletteNameHint": "e.g. Dreamy Twilight, Matcha Glow",
+  "setAPaletteSelectMood": "Select a mood to change its color:",
+  "setAPaletteLivePreview": "Live Preview",
+  "setAPalettePickColor": "Pick color for {mood} (#{index}):",
+  "@setAPalettePickColor": {
+    "placeholders": {
+      "mood": {
+        "type": "String"
+      },
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "setAPaletteSaveButton": "Save Palette",
+  "setAMoodVeryBad": "Very Bad",
+  "setAMoodBad": "Bad",
+  "setAMoodNeutral": "Neutral",
+  "setAMoodGood": "Good",
+  "setAMoodVeryGood": "Very Good",
+  "setAMoodShortVeryBad": "Bad",
+  "setAMoodShortBad": "Bad",
+  "setAMoodShortNeutral": "Neutral",
+  "setAMoodShortGood": "Good",
+  "setAMoodShortVeryGood": "Good",
+  "setAE2eeEnableTitle": "Enable E2EE Vault",
+  "setAE2eeEnableDesc": "Choose a strong passphrase (minimum 8 characters). Save this passphrase securely — the server cannot recover your journal without it or your recovery kit.",
+  "setAE2eePassphraseLabel": "Passphrase",
+  "setAE2eeConfirmPassphraseLabel": "Confirm Passphrase",
+  "setAE2eePassphraseTooShort": "Passphrase must be at least 8 characters",
+  "setAE2eePassphraseMismatch": "Passphrases do not match",
+  "setAE2eeCreatedSynced": "E2EE Vault created and synced!",
+  "setAE2eeEnableFailed": "Failed to enable vault: {error}",
+  "@setAE2eeEnableFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setAE2eeEnableButton": "Enable",
+  "setAE2eeUnlockTitle": "Unlock E2EE Vault",
+  "setAE2eeUnlockDesc": "Enter your vault passphrase to unlock your journal on this device:",
+  "setAE2eeUnlockedSyncing": "Vault unlocked! Synchronizing...",
+  "setAE2eeUnlockFailed": "Incorrect passphrase or unable to reach server",
+  "setAE2eeUnlockButton": "Unlock",
+  "setAE2eeLinkTitle": "Link Vault with Recovery Kit",
+  "setAE2eeLinkDesc": "Paste your Recovery Kit JSON downloaded from the Web Dashboard or another device, and enter the vault passphrase:",
+  "setAE2eeRecoveryKitJsonLabel": "Recovery Kit JSON",
+  "setAE2eeLinkedSyncing": "Vault linked and unlocked! Syncing...",
+  "setAE2eeLinkFailed": "Failed to unlock with provided kit/passphrase",
+  "setAE2eeLinkButton": "Link & Unlock",
+  "setAE2eeRecoveryKitTitle": "Recovery Kit",
+  "setAE2eeRecoveryKitDesc": "Save this JSON snippet in a password manager or secure notes:",
+  "setAE2eeCopyJson": "Copy JSON",
+  "setAE2eeRecoveryKitCopied": "Recovery kit copied to clipboard",
+  "setAE2eeRecoveryKitLoadFailed": "Unable to load recovery kit from server",
+  "setAE2eeScreenTitle": "End-to-End Encryption",
+  "setAE2eeStatusUnlockedTitle": "Vault Unlocked & Active",
+  "setAE2eeStatusLockedTitle": "Vault Locked",
+  "setAE2eeStatusInactiveTitle": "Vault Inactive",
+  "setAE2eeStatusUnlockedDesc": "Zero-knowledge encryption (AES-256-GCM). Your journal notes, moods, photos, tags, categories, and reminders are encrypted on-device before syncing.",
+  "setAE2eeStatusLockedDesc": "An E2EE vault exists on the server for your account, but is locked on this phone. Unlock with your passphrase to resume cloud sync.",
+  "setAE2eeStatusInactiveDesc": "End-to-End Encryption is not enabled yet. Enable it to wrap all synced journal data with a passphrase only you know.",
+  "setAE2eeBadgeActive": "AES-256-GCM Active",
+  "setAE2eeBadgeLocked": "Requires Passphrase / Kit",
+  "setAE2eeBadgePlaintext": "Plaintext Sync",
+  "setAE2eeLinkExistingButton": "Link Existing Vault",
+  "setAE2eeUnlockVaultButton": "Unlock Vault",
+  "setAE2eeUnlockWithKitButton": "Unlock with Recovery Kit",
+  "setAE2eeExportKitButton": "Export / View Recovery Kit",
+  "setAE2eeLockDeviceButton": "Lock Vault on this Device",
+  "setAE2eeLockedSnackbar": "Vault locked on this device.",
+  "setASyncStatusReady": "Ready",
+  "setASyncStatusFull": "Running full sync...",
+  "setASyncStatusDelta": "Syncing delta...",
+  "setASyncStatusComplete": "Sync complete",
+  "setASyncStatusFailed": "Sync failed",
+  "setASyncStatusError": "Sync error — check connection and settings",
+  "setASyncInvalidUrl": "Server URL must start with https:// (or http:// for local LAN).",
+  "setASyncHttpsEnforced": "HTTPS is enforced by default. Enable \"Allow insecure HTTP (LAN)\" below to connect over cleartext http://.",
+  "setASyncCredentialsSaved": "Cloud Sync credentials saved",
+  "setASyncEnterUrlFirst": "Please enter your Server URL first.",
+  "setASyncEnterTokenFirst": "Please enter your Auth Token / API Key.",
+  "setASyncFullComplete": "Full sync complete! All entries and settings synchronized.",
+  "setASyncDeltaComplete": "Sync successful! Entries updated.",
+  "setASyncEnterUrlBeforeOAuth": "Enter your Server URL before starting OAuth sign-in.",
+  "setASyncOAuthTitle": "OAuth2 PKCE Sign-In",
+  "setASyncIdentityProvider": "Identity Provider",
+  "setASyncLaunchBrowser": "Launch Browser Sign-In",
+  "setASyncOAuthPasteDesc": "Complete sign-in in your browser, then paste the callback URL or authorization code below:",
+  "setASyncCallbackLabel": "Callback URL or Code",
+  "setASyncOAuthSuccess": "Signed in via OAuth2 PKCE!",
+  "setASyncOAuthFailed": "Code exchange failed. Check code and try again.",
+  "setASyncCompleteSignIn": "Complete Sign-In",
+  "setASyncQuickLoginTitle": "QR / Quick-Login Payload",
+  "setASyncQuickLoginDesc": "Scan a Pawsitive Quick-Login QR code or paste its pawsitive://login URI or JSON payload below:",
+  "setASyncQuickLoginLabel": "Quick-Login URI or JSON",
+  "setASyncQuickLoginInvalid": "Unrecognized QR / quick-login payload.",
+  "setASyncQuickLoginInsecure": "Payload uses cleartext http://. Enable \"Allow insecure HTTP (LAN)\" first.",
+  "setASyncApply": "Apply",
+  "setASyncNeverSynced": "Never synced",
+  "setASyncConnectedServer": "Connected · Server v{version}",
+  "@setASyncConnectedServer": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "setASyncLocalOffline": "Local / Offline",
+  "setASyncLastSync": "Last sync: {time}",
+  "@setASyncLastSync": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "setASyncTestHealthTooltip": "Test server health",
+  "setASyncCleartextWarning": "Cleartext HTTP / WS detected. Tokens and metadata are only protected by TLS when using https://. Only use http:// on a trusted private LAN.",
+  "setASyncInsecureOptInInfo": "Insecure HTTP / WS opt-in is enabled for private LAN servers. Prefer https:// whenever available.",
+  "setASyncServerConfig": "Server Configuration",
+  "setASyncServerUrlLabel": "Server URL",
+  "setASyncPatLabel": "Personal Access Token (paw_pat_...)",
+  "setASyncAllowInsecureTitle": "Allow insecure HTTP / WS (LAN only)",
+  "setASyncAllowInsecureSubtitle": "Required only for self-hosted local network servers without TLS",
+  "setASyncNowButton": "Sync Now",
+  "setASyncForceFullButton": "Force Full Re-Sync",
+  "setASyncQrQuickLoginButton": "QR Quick-Login",
+  "setASyncPatsSessionsTitle": "PATs & Active Sessions",
+  "setASyncPatsSessionsSubtitle": "Create/revoke scoped API tokens and sign out other sessions",
+  "setASecNever": "Never",
+  "setASecNewPatTitle": "New Personal Access Token",
+  "setASecTokenLabel": "Token Label",
+  "setASecTokenHint": "e.g. Pixel 9 Sync or Backup Script",
+  "setASecPermissionsScopes": "Permissions (Scopes)",
+  "setAScopeDiarySyncLabel": "Diary Sync",
+  "setAScopeDiarySyncDesc": "Full two-way sync for entries, photos, tags, settings & E2EE slots",
+  "setAScopeDiaryReadLabel": "Diary Read-Only",
+  "setAScopeDiaryReadDesc": "Read-only access to entries, tags, photos & E2EE slots",
+  "setAScopeTelemetryWriteLabel": "Telemetry Write",
+  "setAScopeTelemetryWriteDesc": "Ingest live wearable heart rate & sensor telemetry",
+  "setAScopeTelemetryReadLabel": "Telemetry Read",
+  "setAScopeTelemetryReadDesc": "Read live & historical heart rate data",
+  "setAScopeBackupExportLabel": "Backup Export",
+  "setAScopeBackupExportDesc": "Export encrypted account backup snapshots",
+  "setAScopeFullAccessLabel": "Full Access (*)",
+  "setAScopeFullAccessDesc": "Full administrative account access including token management",
+  "setASecExpiration": "Expiration",
+  "setASecExpiry30Days": "30 days",
+  "setASecExpiry90Days": "90 days",
+  "setASecExpiry1Year": "1 year",
+  "setASecExpiryNever": "Never expires",
+  "setASecEnterLabelAndScope": "Enter a label and choose at least one scope.",
+  "setASecTokenCreateFailed": "Token creation failed: {error}",
+  "@setASecTokenCreateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecCreate": "Create",
+  "setASecTokenCreatedTitle": "Token Created",
+  "setASecTokenCreatedDesc": "Copy this token now — for your security it will never be shown again:",
+  "setASecCopyToken": "Copy Token",
+  "setASecTokenCopied": "Token copied to clipboard",
+  "setASecDone": "Done",
+  "setASecRevokeTokenTitle": "Revoke \"{name}\"?",
+  "@setASecRevokeTokenTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecRevokeTokenDesc": "Any device or script using this Personal Access Token will immediately lose access.",
+  "setASecRevoke": "Revoke",
+  "setASecTokenRevoked": "Revoked token \"{name}\"",
+  "@setASecTokenRevoked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecRevokeAllTitle": "Revoke All Active Sessions?",
+  "setASecRevokeAllDesc": "This signs out all browser and mobile OAuth sessions immediately. Scoped Personal Access Tokens remain active until individually revoked.",
+  "setASecRevokeAll": "Revoke All",
+  "setASecRevokedSessionsCount": "{count, plural, =1{Revoked 1 active session.} other{Revoked {count} active sessions.}}",
+  "@setASecRevokedSessionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "setASecRevokeSessionsFailed": "Failed to revoke sessions: {error}",
+  "@setASecRevokeSessionsFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecScreenTitle": "Tokens & Sessions",
+  "setASecRefreshTooltip": "Refresh tokens and sessions",
+  "setASecPatsTitle": "Personal Access Tokens",
+  "setASecNewTokenButton": "New Token",
+  "setASecNoTokens": "No Personal Access Tokens created yet.",
+  "setASecTokenSubtitle": "{prefix}… · {scopes}\nLast used: {lastUsed}",
+  "@setASecTokenSubtitle": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      },
+      "scopes": {
+        "type": "String"
+      },
+      "lastUsed": {
+        "type": "String"
+      }
+    }
+  },
+  "setASecRevokedChip": "Revoked",
+  "setASecRevokeTokenTooltip": "Revoke token",
+  "setASecActiveSessionsTitle": "Active Sessions",
+  "setASecNoSessions": "No active refresh sessions reported.",
+  "setASecSessionSubtitle": "Created: {created}\nExpires: {expires}",
+  "@setASecSessionSubtitle": {
+    "placeholders": {
+      "created": {
+        "type": "String"
+      },
+      "expires": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupExportedTitle": "Backup Exported",
+  "setABackupSavedSize": "Your Pawsitive backup file has been saved ({sizeKb} KB):",
+  "@setABackupSavedSize": {
+    "placeholders": {
+      "sizeKb": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupShareHint": "You can share this backup or save a copy to your device storage.",
+  "setABackupShare": "Share",
+  "setABackupShareUnavailable": "Share sheet unavailable; copy file path instead",
+  "setABackupCopyPath": "Copy Path",
+  "setABackupPathCopied": "File path copied to clipboard",
+  "setABackupOk": "OK",
+  "setABackupSavedV2": "Full V2 backup saved to chosen location!",
+  "setABackupSavedV1": "Legacy V1 JSON backup saved!",
+  "setABackupExportError": "Export error: {error}",
+  "@setABackupExportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupTitle": "Backup & Restore",
+  "setABackupPortableTitle": "Portable JSON Backups",
+  "setABackupPortableDesc": "Import or export your complete journal, moods, tags, habits, and categories as standard JSON files.",
+  "setABackupImportButton": "Pick & Import Backup File",
+  "setABackupImportError": "Import error: {error}",
+  "@setABackupImportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "setABackupExportV2Button": "Export Full Backup (V2)",
+  "setABackupExportV1Button": "Export Standard JSON (Legacy V1)",
+  "setABackupSetupWizardTitle": "Initial Setup Wizard",
+  "setABackupSetupWizardSubtitle": "Re-import starter categories and mood templates",
+  "setAAppearanceDeletePaletteTitle": "Delete \"{name}\"?",
+  "@setAAppearanceDeletePaletteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "setAAppearanceDeletePaletteDesc": "Are you sure you want to delete this custom palette?",
+  "setAAppearanceThemeMode": "Theme Mode",
+  "setAAppearanceThemeSystem": "System default",
+  "setAAppearanceThemeSystemDesc": "Follow device settings",
+  "setAAppearanceThemeLight": "Light",
+  "setAAppearanceThemeLightDesc": "Clean bright layout",
+  "setAAppearanceThemeDark": "Dark",
+  "setAAppearanceThemeDarkDesc": "Material dark theme",
+  "setAAppearanceThemeAmoled": "AMOLED",
+  "setAAppearanceThemeAmoledDesc": "Pure black (#000000) for OLED battery saving",
+  "setAAppearancePalettesTitle": "Mood Color Palettes",
+  "setAAppearanceNewPalette": "New Palette",
+  "setAAppearanceCustomPalettes": "Your Custom Palettes",
+  "setAAppearanceBuiltinPalettes": "Built-in Palettes",
+  "setAAppearanceDeletePaletteTooltip": "Delete custom palette"
+}

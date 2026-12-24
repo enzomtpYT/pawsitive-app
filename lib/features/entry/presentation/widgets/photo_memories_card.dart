@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import '../../../../core/crypto/e2ee_service.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/network/sync_service.dart';
 import '../../../../core/security/biometric_service.dart';
 import '../../../../core/security/media_path_guard.dart';
@@ -30,7 +31,8 @@ class PhotoMemoriesCard extends StatelessWidget {
         final remaining = 4 - images.length;
         if (remaining <= 0) return;
 
-        final pickedFiles = await BiometricService.instance.runWithLockSuppressed(
+        final pickedFiles =
+            await BiometricService.instance.runWithLockSuppressed(
           () => picker.pickMultiImage(
             limit: remaining,
             maxWidth: 1920,
@@ -47,11 +49,17 @@ class PhotoMemoriesCard extends StatelessWidget {
           await imgDir.create(recursive: true);
         }
 
-        for (int i = 0; i < pickedFiles.length && (images.length + newPaths.length) < 4; i++) {
+        for (int i = 0;
+            i < pickedFiles.length && (images.length + newPaths.length) < 4;
+            i++) {
           final file = pickedFiles[i];
-          final ext = p.extension(file.path).isNotEmpty ? p.extension(file.path) : '.jpg';
-          final savedName = 'img_${DateTime.now().microsecondsSinceEpoch}_$i$ext';
-          final savedFile = await File(file.path).copy(p.join(imgDir.path, savedName));
+          final ext = p.extension(file.path).isNotEmpty
+              ? p.extension(file.path)
+              : '.jpg';
+          final savedName =
+              'img_${DateTime.now().microsecondsSinceEpoch}_$i$ext';
+          final savedFile =
+              await File(file.path).copy(p.join(imgDir.path, savedName));
           newPaths.add(savedFile.path);
         }
 
@@ -59,7 +67,8 @@ class PhotoMemoriesCard extends StatelessWidget {
           onImagesChanged([...images, ...newPaths]);
         }
       } else {
-        final pickedFile = await BiometricService.instance.runWithLockSuppressed(
+        final pickedFile =
+            await BiometricService.instance.runWithLockSuppressed(
           () => picker.pickImage(
             source: ImageSource.camera,
             maxWidth: 1920,
@@ -75,16 +84,19 @@ class PhotoMemoriesCard extends StatelessWidget {
           await imgDir.create(recursive: true);
         }
 
-        final ext = p.extension(pickedFile.path).isNotEmpty ? p.extension(pickedFile.path) : '.jpg';
+        final ext = p.extension(pickedFile.path).isNotEmpty
+            ? p.extension(pickedFile.path)
+            : '.jpg';
         final savedName = 'img_${DateTime.now().microsecondsSinceEpoch}$ext';
-        final savedFile = await File(pickedFile.path).copy(p.join(imgDir.path, savedName));
+        final savedFile =
+            await File(pickedFile.path).copy(p.join(imgDir.path, savedName));
 
         onImagesChanged([...images, savedFile.path]);
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to add photo: $e')),
+          SnackBar(content: Text(context.l10n.entryFailedAddPhoto('$e'))),
         );
       }
     }
@@ -92,6 +104,7 @@ class PhotoMemoriesCard extends StatelessWidget {
 
   void _showAddPhotoSheet(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
@@ -102,13 +115,14 @@ class PhotoMemoriesCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Add Memory Photo',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                l10n.entryAddMemoryPhoto,
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
               ListTile(
                 leading: const Icon(Icons.camera_alt_rounded),
-                title: const Text('Take Photo (Camera)'),
+                title: Text(l10n.entryTakePhotoCamera),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickPhoto(context, ImageSource.camera);
@@ -116,7 +130,7 @@ class PhotoMemoriesCard extends StatelessWidget {
               ),
               ListTile(
                 leading: const Icon(Icons.photo_library_rounded),
-                title: const Text('Choose from Gallery'),
+                title: Text(l10n.entryChooseFromGallery),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickPhoto(context, ImageSource.gallery);
@@ -141,7 +155,8 @@ class PhotoMemoriesCard extends StatelessWidget {
         MediaPathGuard.resolveEntryImagesDirPath().then((imgDirPath) {
           if (imgDirPath == null) return;
           final candidate = p.join(imgDirPath, '$photoId.jpg');
-          if (!MediaPathGuard.isPathWithinEntryImages(candidate, imgDirPath)) return;
+          if (!MediaPathGuard.isPathWithinEntryImages(candidate, imgDirPath))
+            return;
           try {
             final f = File(candidate);
             if (f.existsSync()) f.deleteSync();
@@ -152,7 +167,8 @@ class PhotoMemoriesCard extends StatelessWidget {
       // C9: Only delete files strictly confined inside `<appDocs>/entry_images/`
       MediaPathGuard.resolveEntryImagesDirPath().then((imgDirPath) {
         if (imgDirPath == null) return;
-        if (!MediaPathGuard.isPathWithinEntryImages(removedPath, imgDirPath)) return;
+        if (!MediaPathGuard.isPathWithinEntryImages(removedPath, imgDirPath))
+          return;
         try {
           final f = File(p.canonicalize(removedPath));
           if (f.existsSync()) {
@@ -202,10 +218,11 @@ class PhotoMemoriesCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.photo_camera_back_outlined, size: 20, color: colorScheme.primary),
+                    Icon(Icons.photo_camera_back_outlined,
+                        size: 20, color: colorScheme.primary),
                     const SizedBox(width: 8),
                     Text(
-                      'Photos & Memories',
+                      context.l10n.entryPhotosMemoriesTitle,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -234,15 +251,17 @@ class PhotoMemoriesCard extends StatelessWidget {
                       style: BorderStyle.solid,
                     ),
                     borderRadius: BorderRadius.circular(12),
-                    color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
+                    color: colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.2),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.add_photo_alternate_outlined, color: colorScheme.primary),
+                      Icon(Icons.add_photo_alternate_outlined,
+                          color: colorScheme.primary),
                       const SizedBox(width: 8),
                       Text(
-                        'Add up to 4 photos to this day',
+                        context.l10n.entryAddUpTo4Photos,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colorScheme.primary,
                           fontWeight: FontWeight.w500,
@@ -257,7 +276,8 @@ class PhotoMemoriesCard extends StatelessWidget {
                 height: 96,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: images.length + (!readOnly && images.length < 4 ? 1 : 0),
+                  itemCount:
+                      images.length + (!readOnly && images.length < 4 ? 1 : 0),
                   separatorBuilder: (_, __) => const SizedBox(width: 10),
                   itemBuilder: (ctx, index) {
                     if (!readOnly && index == images.length) {
@@ -270,10 +290,13 @@ class PhotoMemoriesCard extends StatelessWidget {
                           height: 96,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: colorScheme.outlineVariant),
-                            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+                            border:
+                                Border.all(color: colorScheme.outlineVariant),
+                            color: colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.25),
                           ),
-                          child: Icon(Icons.add_a_photo_outlined, color: colorScheme.primary),
+                          child: Icon(Icons.add_a_photo_outlined,
+                              color: colorScheme.primary),
                         ),
                       );
                     }
@@ -291,7 +314,9 @@ class PhotoMemoriesCard extends StatelessWidget {
                               child: PhotoMemoryImage(
                                 imgPath: imgPath,
                                 fit: BoxFit.cover,
-                                cacheWidth: (96 * MediaQuery.devicePixelRatioOf(context)).round(),
+                                cacheWidth: (96 *
+                                        MediaQuery.devicePixelRatioOf(context))
+                                    .round(),
                                 errorWidget: Container(
                                   color: colorScheme.surfaceContainerHighest,
                                   child: const Icon(Icons.broken_image_rounded),
@@ -312,7 +337,8 @@ class PhotoMemoriesCard extends StatelessWidget {
                                   color: Colors.black54,
                                 ),
                                 padding: const EdgeInsets.all(4),
-                                child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                child: const Icon(Icons.close,
+                                    size: 14, color: Colors.white),
                               ),
                             ),
                           ),
@@ -374,9 +400,10 @@ class _PhotoViewerScreenState extends State<_PhotoViewerScreen> {
         actions: [
           if (widget.onDelete != null)
             IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: Colors.redAccent),
               onPressed: () => widget.onDelete!(_currentIndex),
-              tooltip: 'Delete Photo',
+              tooltip: context.l10n.entryDeletePhotoTooltip,
             ),
         ],
       ),
@@ -509,7 +536,8 @@ class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
       if (!await file.exists()) return null;
       try {
         final rawBytes = await file.readAsBytes();
-        final clearBytes = await E2eeService.instance.decryptPhotoBytes(rawBytes);
+        final clearBytes =
+            await E2eeService.instance.decryptPhotoBytes(rawBytes);
         PhotoMemoryImage._putCache(cacheKey, clearBytes);
         return clearBytes;
       } catch (_) {
@@ -524,11 +552,13 @@ class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
         final imgDirPath = await MediaPathGuard.resolveEntryImagesDirPath();
         if (imgDirPath != null) {
           final localCandidate = p.join(imgDirPath, '$photoId.jpg');
-          if (MediaPathGuard.isPathWithinEntryImages(localCandidate, imgDirPath)) {
+          if (MediaPathGuard.isPathWithinEntryImages(
+              localCandidate, imgDirPath)) {
             final localFile = File(localCandidate);
             if (await localFile.exists()) {
               final rawBytes = await localFile.readAsBytes();
-              final clearBytes = await E2eeService.instance.decryptPhotoBytes(rawBytes);
+              final clearBytes =
+                  await E2eeService.instance.decryptPhotoBytes(rawBytes);
               PhotoMemoryImage._putCache(cacheKey, clearBytes);
               return clearBytes;
             }
@@ -539,7 +569,8 @@ class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
 
     // Fetch via Authorization: Bearer header (NEVER `?access_token=` in URL!)
     final baseUrl = await SyncService.instance.getBaseUrl();
-    if (baseUrl.trim().isEmpty || !(await SyncService.instance.isBaseUrlAllowed(baseUrl))) {
+    if (baseUrl.trim().isEmpty ||
+        !(await SyncService.instance.isBaseUrlAllowed(baseUrl))) {
       return null;
     }
     if (!MediaPathGuard.isAllowedRemoteImageUrl(cacheKey, baseUrl)) {
@@ -556,9 +587,10 @@ class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
     }
 
     final cleanedRef = MediaPathGuard.stripAccessTokenQuery(cacheKey);
-    final fullUrl = cleanedRef.startsWith('http://') || cleanedRef.startsWith('https://')
-        ? cleanedRef
-        : '$rootUrl$cleanedRef';
+    final fullUrl =
+        cleanedRef.startsWith('http://') || cleanedRef.startsWith('https://')
+            ? cleanedRef
+            : '$rootUrl$cleanedRef';
 
     final client = widget.httpClient ?? http.Client();
     try {
@@ -571,7 +603,8 @@ class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
       ).timeout(const Duration(seconds: 15));
 
       if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-        final clearBytes = await E2eeService.instance.decryptPhotoBytes(res.bodyBytes);
+        final clearBytes =
+            await E2eeService.instance.decryptPhotoBytes(res.bodyBytes);
         PhotoMemoryImage._putCache(cacheKey, clearBytes);
         return clearBytes;
       }
@@ -605,11 +638,13 @@ class _PhotoMemoryImageState extends State<PhotoMemoryImage> {
             fit: widget.fit,
             cacheWidth: effectiveCacheWidth,
             errorBuilder: (_, __, ___) =>
-                widget.errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded)),
+                widget.errorWidget ??
+                const Center(child: Icon(Icons.broken_image_rounded)),
           );
         }
 
-        return widget.errorWidget ?? const Center(child: Icon(Icons.broken_image_rounded));
+        return widget.errorWidget ??
+            const Center(child: Icon(Icons.broken_image_rounded));
       },
     );
   }

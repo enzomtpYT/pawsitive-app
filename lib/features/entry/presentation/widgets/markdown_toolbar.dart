@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/l10n_context.dart';
 
 class MarkdownToolbar extends StatelessWidget {
   final TextEditingController controller;
@@ -13,7 +14,8 @@ class MarkdownToolbar extends StatelessWidget {
     final selection = controller.selection;
     if (!selection.isValid || selection.isCollapsed) {
       final start = selection.isValid ? selection.start : text.length;
-      final newText = text.replaceRange(start, start, '$prefix$placeholder$suffix');
+      final newText =
+          text.replaceRange(start, start, '$prefix$placeholder$suffix');
       controller.value = TextEditingValue(
         text: newText,
         selection: TextSelection(
@@ -23,7 +25,8 @@ class MarkdownToolbar extends StatelessWidget {
       );
     } else {
       final selectedText = text.substring(selection.start, selection.end);
-      final newText = text.replaceRange(selection.start, selection.end, '$prefix$selectedText$suffix');
+      final newText = text.replaceRange(
+          selection.start, selection.end, '$prefix$selectedText$suffix');
       controller.value = TextEditingValue(
         text: newText,
         selection: TextSelection(
@@ -51,10 +54,13 @@ class MarkdownToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    final l10n = context.l10n;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        color:
+            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -62,24 +68,27 @@ class MarkdownToolbar extends StatelessWidget {
         children: [
           IconButton(
             icon: const Icon(Icons.format_bold_rounded, size: 18),
-            tooltip: 'Bold (**text**)',
+            tooltip: l10n.entryMarkdownBoldTooltip,
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: () => _wrapSelection('**', '**', 'bold'),
+            onPressed: () =>
+                _wrapSelection('**', '**', l10n.entryMarkdownBoldPlaceholder),
           ),
           IconButton(
             icon: const Icon(Icons.format_italic_rounded, size: 18),
-            tooltip: 'Italic (*text*)',
+            tooltip: l10n.entryMarkdownItalicTooltip,
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: () => _wrapSelection('*', '*', 'italic'),
+            onPressed: () =>
+                _wrapSelection('*', '*', l10n.entryMarkdownItalicPlaceholder),
           ),
           IconButton(
             icon: const Icon(Icons.format_strikethrough_rounded, size: 18),
-            tooltip: 'Strikethrough (~~text~~)',
+            tooltip: l10n.entryMarkdownStrikeTooltip,
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: () => _wrapSelection('~~', '~~', 'strikethrough'),
+            onPressed: () =>
+                _wrapSelection('~~', '~~', l10n.entryMarkdownStrikePlaceholder),
           ),
           Container(
             height: 16,
@@ -89,14 +98,14 @@ class MarkdownToolbar extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.format_list_bulleted_rounded, size: 18),
-            tooltip: 'Bullet List (- item)',
+            tooltip: l10n.entryMarkdownBulletTooltip,
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: () => _insertLinePrefix('- '),
           ),
           IconButton(
             icon: const Icon(Icons.format_list_numbered_rounded, size: 18),
-            tooltip: 'Numbered List (1. item)',
+            tooltip: l10n.entryMarkdownNumberedTooltip,
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: () => _insertLinePrefix('1. '),

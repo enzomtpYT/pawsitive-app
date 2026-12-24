@@ -1,3 +1,5 @@
+import '../../../../l10n/app_localizations.dart';
+
 enum MoodScore {
   veryBad(1, 'Very Bad', 0xFF7E57C2),
   bad(2, 'Bad', 0xFF5C6BC0),
@@ -17,6 +19,21 @@ enum MoodScore {
 
   String get svgAsset => 'emojis/mood$value.svg';
 
+  String localizedLabel(AppLocalizations l10n) {
+    switch (this) {
+      case MoodScore.veryBad:
+        return l10n.entryMoodVeryBad;
+      case MoodScore.bad:
+        return l10n.entryMoodBad;
+      case MoodScore.neutral:
+        return l10n.entryMoodNeutral;
+      case MoodScore.good:
+        return l10n.entryMoodGood;
+      case MoodScore.veryGood:
+        return l10n.entryMoodVeryGood;
+    }
+  }
+
   static MoodScore fromValue(int val) {
     return MoodScore.values.firstWhere(
       (m) => m.value == val,
@@ -28,7 +45,8 @@ enum MoodScore {
 class MoodPalette {
   final String id;
   final String name;
-  final List<int> colorValues; // 5 ARGB color ints indexed 0 to 4 (scores 1 to 5)
+  final List<int>
+      colorValues; // 5 ARGB color ints indexed 0 to 4 (scores 1 to 5)
   final bool isCustom;
   final int updatedAt;
   final bool isDeleted;
@@ -82,7 +100,8 @@ class MoodPalette {
       id: map['id'] as String,
       name: map['name'] as String,
       colorValues: rawColors.map((c) => (c as num).toInt()).toList(),
-      isCustom: (map['isCustom'] as bool?) ?? (map['is_custom'] as bool?) ?? true,
+      isCustom:
+          (map['isCustom'] as bool?) ?? (map['is_custom'] as bool?) ?? true,
       updatedAt: (map['updated_at'] as num?)?.toInt() ??
           (map['updatedAt'] as num?)?.toInt() ??
           0,

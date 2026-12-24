@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/category_display_helper.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../domain/models/category_item.dart';
 import '../../data/datasources/template_loader_service.dart';
 import '../../data/repositories/tag_repository.dart';
@@ -10,10 +12,12 @@ class CategoriesManagementScreen extends StatefulWidget {
   const CategoriesManagementScreen({super.key, this.onModified});
 
   @override
-  State<CategoriesManagementScreen> createState() => _CategoriesManagementScreenState();
+  State<CategoriesManagementScreen> createState() =>
+      _CategoriesManagementScreenState();
 }
 
-class _CategoriesManagementScreenState extends State<CategoriesManagementScreen> {
+class _CategoriesManagementScreenState
+    extends State<CategoriesManagementScreen> {
   final TagRepository _tagRepo = TagRepository();
   final TemplateLoaderService _templateService = TemplateLoaderService();
   final SyncService _syncService = SyncService();
@@ -59,6 +63,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   }
 
   void _showCreateCategoryDialog() {
+    final l10n = context.l10n;
     final nameController = TextEditingController();
     final unitController = TextEditingController();
     final goalController = TextEditingController();
@@ -70,7 +75,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           scrollable: true,
-          title: const Text('New Category'),
+          title: Text(l10n.entryNewCategory),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,13 +84,17 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 controller: nameController,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: 'Category Name',
-                  hintText: 'e.g. Symptoms, Drinks, Meditation',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  labelText: l10n.entryCategoryNameLabel,
+                  hintText: l10n.entryCategoryNameHint,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text('Category Type', style: TextStyle(fontWeight: FontWeight.bold)),
+              Text(
+                l10n.entryCategoryTypeLabel,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
               RadioGroup<CategoryType>(
                 groupValue: selectedType,
@@ -95,7 +104,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 child: Column(
                   children: CategoryType.values.map((t) {
                     return RadioListTile<CategoryType>(
-                      title: Text(t.label),
+                      title: Text(t.localizedLabel(l10n)),
                       value: t,
                     );
                   }).toList(),
@@ -106,8 +115,9 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 TextField(
                   controller: unitController,
                   decoration: InputDecoration(
-                    labelText: 'Unit (e.g. glasses, km, times)',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    labelText: l10n.entryUnitLabel,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ],
@@ -116,20 +126,26 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 const SizedBox(height: 12),
                 TextField(
                   controller: goalController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
                     labelText: selectedType == CategoryType.duration
-                        ? 'Goal Target in minutes (optional)'
-                        : 'Goal Target (optional)',
-                    hintText: selectedType == CategoryType.duration ? 'e.g. 30' : 'e.g. 8',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        ? l10n.entryGoalTargetMinutesLabel
+                        : l10n.entryGoalTargetLabel,
+                    hintText: selectedType == CategoryType.duration
+                        ? l10n.entryGoalTargetDurationHint
+                        : l10n.entryGoalTargetCounterHint,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
                 const SizedBox(height: 10),
                 SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'daily', label: Text('Daily')),
-                    ButtonSegment(value: 'weekly', label: Text('Weekly')),
+                  segments: [
+                    ButtonSegment(
+                        value: 'daily', label: Text(l10n.entryPeriodDaily)),
+                    ButtonSegment(
+                        value: 'weekly', label: Text(l10n.entryPeriodWeekly)),
                   ],
                   selected: {goalPeriod},
                   onSelectionChanged: (next) {
@@ -142,12 +158,14 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
             FilledButton(
               onPressed: () async {
                 final name = nameController.text.trim();
                 if (name.isNotEmpty) {
-                  final parsedGoal = double.tryParse(goalController.text.trim());
+                  final parsedGoal =
+                      double.tryParse(goalController.text.trim());
                   final hasGoal = (selectedType == CategoryType.counter ||
                           selectedType == CategoryType.duration) &&
                       parsedGoal != null &&
@@ -169,7 +187,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 }
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Create'),
+              child: Text(l10n.entryCreate),
             ),
           ],
         ),
@@ -182,6 +200,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   }
 
   void _showEditCategoryDialog(CategoryItem category) {
+    final l10n = context.l10n;
     final nameController = TextEditingController(text: category.name);
     final unitController = TextEditingController(text: category.unit ?? '');
     final goalController = TextEditingController(
@@ -200,7 +219,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           scrollable: true,
-          title: const Text('Edit Category'),
+          title: Text(l10n.entryEditCategoryTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,8 +228,9 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 controller: nameController,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: 'Category Name',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  labelText: l10n.entryCategoryNameLabel,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
               ),
               if (category.type == CategoryType.counter) ...[
@@ -218,8 +238,9 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 TextField(
                   controller: unitController,
                   decoration: InputDecoration(
-                    labelText: 'Unit (e.g. glasses, km, times)',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    labelText: l10n.entryUnitLabel,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ],
@@ -227,19 +248,23 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 const SizedBox(height: 12),
                 TextField(
                   controller: goalController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
                     labelText: category.type == CategoryType.duration
-                        ? 'Goal Target in minutes (leave blank to clear)'
-                        : 'Goal Target (leave blank to clear)',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        ? l10n.entryGoalTargetMinutesEditLabel
+                        : l10n.entryGoalTargetEditLabel,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
                 const SizedBox(height: 10),
                 SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'daily', label: Text('Daily')),
-                    ButtonSegment(value: 'weekly', label: Text('Weekly')),
+                  segments: [
+                    ButtonSegment(
+                        value: 'daily', label: Text(l10n.entryPeriodDaily)),
+                    ButtonSegment(
+                        value: 'weekly', label: Text(l10n.entryPeriodWeekly)),
                   ],
                   selected: {goalPeriod},
                   onSelectionChanged: (next) {
@@ -252,13 +277,16 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
             FilledButton(
               onPressed: () async {
                 final newName = nameController.text.trim();
                 if (newName.isNotEmpty) {
-                  final parsedGoal = double.tryParse(goalController.text.trim());
-                  final hasGoal = supportsGoal && parsedGoal != null && parsedGoal > 0;
+                  final parsedGoal =
+                      double.tryParse(goalController.text.trim());
+                  final hasGoal =
+                      supportsGoal && parsedGoal != null && parsedGoal > 0;
                   await _tagRepo.renameCategory(
                     category.id,
                     newName,
@@ -274,7 +302,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 }
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Save'),
+              child: Text(l10n.save),
             ),
           ],
         ),
@@ -287,22 +315,25 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   }
 
   Future<void> _confirmDeleteCategory(CategoryItem category) async {
+    final l10n = context.l10n;
+    final displayName =
+        CategoryDisplayHelper.localizedName(category.name, l10n);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete "${category.name}"?'),
-        content: const Text(
-          'This removes the category and its tag list from future logging. Existing journal entries keep their logged history.',
-        ),
+        title: Text(l10n.entryDeleteCategoryTitle(displayName)),
+        content: Text(l10n.entryDeleteCategoryBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.cancel)),
           FilledButton.tonal(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(ctx).colorScheme.errorContainer,
               foregroundColor: Theme.of(ctx).colorScheme.onErrorContainer,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -315,22 +346,26 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   }
 
   void _showAddTagDialog(CategoryItem category) {
+    final l10n = context.l10n;
+    final displayName =
+        CategoryDisplayHelper.localizedName(category.name, l10n);
     final controller = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: Text('New ${category.name} Tag'),
+        title: Text(l10n.entryNewCategoryTagTitle(displayName)),
         content: TextField(
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(
-            hintText: 'e.g. Walking, Reading, Chill',
+            hintText: l10n.entryTagHint,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
           FilledButton(
             onPressed: () async {
               final text = controller.text.trim();
@@ -342,7 +377,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
               }
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text('Add Tag'),
+            child: Text(l10n.entryAddTag),
           ),
         ],
       ),
@@ -350,22 +385,24 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   }
 
   void _showRenameTagDialog(CustomTag tag) {
+    final l10n = context.l10n;
     final controller = TextEditingController(text: tag.name);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text('Rename Tag'),
+        title: Text(l10n.entryRenameTagTitle),
         content: TextField(
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: 'Tag Name',
+            labelText: l10n.entryTagNameLabel,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
           FilledButton(
             onPressed: () async {
               final text = controller.text.trim();
@@ -376,7 +413,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
               }
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text('Save'),
+            child: Text(l10n.save),
           ),
         ],
       ),
@@ -384,7 +421,10 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   }
 
   void _showImportTemplatesSheet() async {
-    final templates = await _templateService.loadTemplates();
+    final l10n = context.l10n;
+    final langCode = Localizations.localeOf(context).languageCode;
+    final templates =
+        await _templateService.loadTemplates(languageCode: langCode);
     if (!mounted) return;
 
     showModalBottomSheet(
@@ -414,11 +454,14 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Template Categories',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  Text(
+                    l10n.entryTemplateCategoriesTitle,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.bold),
                   ),
-                  TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(l10n.close)),
                 ],
               ),
             ),
@@ -432,7 +475,8 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                 itemBuilder: (ctx, idx) {
                   final t = templates[idx];
                   return Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -447,11 +491,17 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                   children: [
                                     Text(
                                       t.categoryName,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16),
                                     ),
                                     Text(
                                       t.groupName,
-                                      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary),
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary),
                                     ),
                                   ],
                                 ),
@@ -460,7 +510,9 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                 onPressed: () async {
                                   // Find or create category
                                   final existingCat = _categories.firstWhere(
-                                    (c) => c.name.toLowerCase() == t.categoryName.toLowerCase(),
+                                    (c) =>
+                                        c.name.toLowerCase() ==
+                                        t.categoryName.toLowerCase(),
                                     orElse: () => CategoryItem(
                                       name: t.categoryName,
                                       type: CategoryType.tags,
@@ -471,7 +523,9 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                   await _tagRepo.saveCategory(existingCat);
                                   for (final tagName in t.tags) {
                                     await _tagRepo.addCustomTag(
-                                      CustomTag(categoryId: existingCat.id, name: tagName),
+                                      CustomTag(
+                                          categoryId: existingCat.id,
+                                          name: tagName),
                                     );
                                   }
 
@@ -479,11 +533,16 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                   widget.onModified?.call();
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Imported "${t.categoryName}" category!')),
+                                      SnackBar(
+                                        content: Text(
+                                          l10n.entryImportedCategorySnack(
+                                              t.categoryName),
+                                        ),
+                                      ),
                                     );
                                   }
                                 },
-                                child: const Text('Import'),
+                                child: Text(l10n.entryImportButton),
                               ),
                             ],
                           ),
@@ -491,7 +550,11 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                             const SizedBox(height: 6),
                             Text(
                               t.description,
-                              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant),
                             ),
                           ],
                           const SizedBox(height: 10),
@@ -500,9 +563,11 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                             runSpacing: 4,
                             children: t.tags.take(8).map((tagName) {
                               return Chip(
-                                label: Text(tagName, style: const TextStyle(fontSize: 11)),
+                                label: Text(tagName,
+                                    style: const TextStyle(fontSize: 11)),
                                 visualDensity: VisualDensity.compact,
-                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
                                 padding: EdgeInsets.zero,
                               );
                             }).toList(),
@@ -523,6 +588,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return SafeArea(
@@ -530,11 +596,11 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
       bottom: false,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Tags & Categories'),
+          title: Text(l10n.entryTagsCategoriesTitle),
           actions: [
             IconButton(
               icon: const Icon(Icons.playlist_add_rounded),
-              tooltip: 'Import Templates',
+              tooltip: l10n.entryImportTemplatesTooltip,
               onPressed: _showImportTemplatesSheet,
             ),
           ],
@@ -542,7 +608,7 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _showCreateCategoryDialog,
           icon: const Icon(Icons.add_rounded),
-          label: const Text('New Category'),
+          label: Text(l10n.entryNewCategory),
         ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
@@ -572,9 +638,11 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                   return Card(
                     key: ValueKey(category.id),
                     margin: const EdgeInsets.only(bottom: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18)),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -587,24 +655,37 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        category.name,
-                                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                                        CategoryDisplayHelper.localizedName(
+                                            category.name, l10n),
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.bold),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                     const SizedBox(width: 8),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: theme.colorScheme.secondaryContainer,
+                                        color: theme
+                                            .colorScheme.secondaryContainer,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
-                                        category.type.name.toUpperCase(),
+                                        switch (category.type) {
+                                          CategoryType.tags =>
+                                            l10n.entryCategoryBadgeTags,
+                                          CategoryType.counter =>
+                                            l10n.entryCategoryBadgeCounter,
+                                          CategoryType.duration =>
+                                            l10n.entryCategoryBadgeDuration,
+                                        },
                                         style: TextStyle(
                                           fontSize: 9,
                                           fontWeight: FontWeight.bold,
-                                          color: theme.colorScheme.onSecondaryContainer,
+                                          color: theme
+                                              .colorScheme.onSecondaryContainer,
                                         ),
                                       ),
                                     ),
@@ -613,17 +694,21 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                         category.unit!.trim().isNotEmpty) ...[
                                       const SizedBox(width: 6),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
-                                          color: theme.colorScheme.surfaceContainerHighest,
-                                          borderRadius: BorderRadius.circular(6),
+                                          color: theme.colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          'Unit: ${category.unit}',
+                                          l10n.entryUnitBadge(category.unit!),
                                           style: TextStyle(
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
-                                            color: theme.colorScheme.onSurfaceVariant,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
                                           ),
                                         ),
                                       ),
@@ -631,17 +716,30 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                     if (category.hasGoal) ...[
                                       const SizedBox(width: 6),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
-                                          color: theme.colorScheme.tertiaryContainer,
-                                          borderRadius: BorderRadius.circular(6),
+                                          color: theme
+                                              .colorScheme.tertiaryContainer,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          'Goal: ${category.goalValue == category.goalValue!.roundToDouble() ? category.goalValue!.toInt() : category.goalValue}${category.type == CategoryType.duration ? 'm' : ''}/${category.goalPeriod == 'weekly' ? 'wk' : 'day'}',
+                                          l10n.entryGoalBadge(
+                                            '${category.goalValue == category.goalValue!.roundToDouble() ? category.goalValue!.toInt() : category.goalValue}',
+                                            category.type ==
+                                                    CategoryType.duration
+                                                ? l10n.entryMinuteShort
+                                                : '',
+                                            category.goalPeriod == 'weekly'
+                                                ? l10n.entryGoalPeriodWeekShort
+                                                : l10n.entryGoalPeriodDayShort,
+                                          ),
                                           style: TextStyle(
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
-                                            color: theme.colorScheme.onTertiaryContainer,
+                                            color: theme.colorScheme
+                                                .onTertiaryContainer,
                                           ),
                                         ),
                                       ),
@@ -653,43 +751,60 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
-                                    icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                                    icon: const Icon(Icons.arrow_upward_rounded,
+                                        size: 18),
                                     visualDensity: VisualDensity.compact,
-                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                    tooltip: 'Move Up',
-                                    onPressed: idx > 0 ? () => _moveCategory(idx, -1) : null,
+                                    constraints: const BoxConstraints(
+                                        minWidth: 32, minHeight: 32),
+                                    tooltip: l10n.entryMoveUpTooltip,
+                                    onPressed: idx > 0
+                                        ? () => _moveCategory(idx, -1)
+                                        : null,
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+                                    icon: const Icon(
+                                        Icons.arrow_downward_rounded,
+                                        size: 18),
                                     visualDensity: VisualDensity.compact,
-                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                    tooltip: 'Move Down',
-                                    onPressed: idx < _categories.length - 1 ? () => _moveCategory(idx, 1) : null,
+                                    constraints: const BoxConstraints(
+                                        minWidth: 32, minHeight: 32),
+                                    tooltip: l10n.entryMoveDownTooltip,
+                                    onPressed: idx < _categories.length - 1
+                                        ? () => _moveCategory(idx, 1)
+                                        : null,
                                   ),
                                   ReorderableDragStartListener(
                                     index: idx,
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4),
                                       child: Icon(
                                         Icons.drag_indicator_rounded,
                                         size: 20,
-                                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                                        color: theme
+                                            .colorScheme.onSurfaceVariant
+                                            .withValues(alpha: 0.6),
                                       ),
                                     ),
                                   ),
                                   if (category.type == CategoryType.tags)
                                     IconButton.filledTonal(
-                                      icon: const Icon(Icons.add_rounded, size: 18),
+                                      icon: const Icon(Icons.add_rounded,
+                                          size: 18),
                                       visualDensity: VisualDensity.compact,
-                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                      tooltip: 'Add tag',
-                                      onPressed: () => _showAddTagDialog(category),
+                                      constraints: const BoxConstraints(
+                                          minWidth: 32, minHeight: 32),
+                                      tooltip: l10n.entryAddTagTooltip,
+                                      onPressed: () =>
+                                          _showAddTagDialog(category),
                                     ),
                                   PopupMenuButton<String>(
-                                    icon: const Icon(Icons.more_vert_rounded, size: 18),
-                                    tooltip: 'Category options',
+                                    icon: const Icon(Icons.more_vert_rounded,
+                                        size: 18),
+                                    tooltip: l10n.entryCategoryOptionsTooltip,
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    constraints: const BoxConstraints(
+                                        minWidth: 32, minHeight: 32),
                                     onSelected: (action) async {
                                       if (action == 'edit') {
                                         _showEditCategoryDialog(category);
@@ -698,23 +813,31 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                       }
                                     },
                                     itemBuilder: (context) => [
-                                      const PopupMenuItem(
+                                      PopupMenuItem(
                                         value: 'edit',
                                         child: Row(
                                           children: [
-                                            Icon(Icons.edit_outlined, size: 18),
-                                            SizedBox(width: 8),
-                                            Text('Edit category'),
+                                            const Icon(Icons.edit_outlined,
+                                                size: 18),
+                                            const SizedBox(width: 8),
+                                            Text(l10n.entryEditCategoryMenu),
                                           ],
                                         ),
                                       ),
-                                      const PopupMenuItem(
+                                      PopupMenuItem(
                                         value: 'delete',
                                         child: Row(
                                           children: [
-                                            Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18),
-                                            SizedBox(width: 8),
-                                            Text('Delete category', style: TextStyle(color: Colors.red)),
+                                            const Icon(
+                                                Icons.delete_outline_rounded,
+                                                color: Colors.red,
+                                                size: 18),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              l10n.entryDeleteCategoryMenu,
+                                              style: const TextStyle(
+                                                  color: Colors.red),
+                                            ),
                                           ],
                                         ),
                                       ),
@@ -728,8 +851,10 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                             if (tags.isEmpty) ...[
                               const SizedBox(height: 4),
                               Text(
-                                'No tags yet. Tap + to add one.',
-                                style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12),
+                                l10n.entryNoTagsYet,
+                                style: TextStyle(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontSize: 12),
                               ),
                             ] else ...[
                               const SizedBox(height: 6),
@@ -738,12 +863,17 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                                 runSpacing: 4,
                                 children: tags.map((t) {
                                   return InputChip(
-                                    label: Text(t.name, style: const TextStyle(fontSize: 12)),
-                                    avatar: const Icon(Icons.edit_outlined, size: 13),
+                                    label: Text(t.name,
+                                        style: const TextStyle(fontSize: 12)),
+                                    avatar: const Icon(Icons.edit_outlined,
+                                        size: 13),
                                     visualDensity: VisualDensity.compact,
-                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    deleteIcon: const Icon(Icons.cancel_rounded, size: 14),
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    deleteIcon: const Icon(Icons.cancel_rounded,
+                                        size: 14),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 4, vertical: 0),
                                     onPressed: () => _showRenameTagDialog(t),
                                     onDeleted: () async {
                                       await _tagRepo.deleteTag(t.id);
@@ -757,14 +887,23 @@ class _CategoriesManagementScreenState extends State<CategoriesManagementScreen>
                           ] else if (category.type == CategoryType.counter) ...[
                             const SizedBox(height: 4),
                             Text(
-                              'Numeric counter (unit: ${category.unit ?? "count"}). Shown as [- count +] on daily logs.',
-                              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12),
+                              l10n.entryCounterDescription(
+                                category.unit ?? l10n.entryDefaultUnitCount,
+                              ),
+                              style: TextStyle(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 12),
                             ),
-                          ] else if (category.type == CategoryType.duration) ...[
+                          ] else if (category.type ==
+                              CategoryType.duration) ...[
                             const SizedBox(height: 4),
                             Text(
-                              'Duration tracker (unit: ${category.unit ?? "min"}). Logs time spent on daily logs.',
-                              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12),
+                              l10n.entryDurationDescription(
+                                category.unit ?? l10n.entryDefaultUnitMin,
+                              ),
+                              style: TextStyle(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 12),
                             ),
                           ],
                         ],

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/network/telemetry_service.dart';
 import '../../../../core/wear/wear_companion_service.dart';
 import '../../../stats/domain/hrv_calculator.dart';
@@ -54,29 +55,42 @@ class _HeartRateScreenState extends State<HeartRateScreen>
     }
   }
 
-  ({String label, Color color}) _zoneForBpm(int? bpm, ColorScheme scheme) {
+  ({String label, Color color}) _zoneForBpm(
+    BuildContext context,
+    int? bpm,
+    ColorScheme scheme,
+  ) {
+    final l10n = context.l10n;
     if (bpm == null || bpm <= 0) {
-      return (label: 'Idle', color: scheme.outline);
+      return (label: l10n.statZoneIdle, color: scheme.outline);
     }
-    if (bpm < 95) return (label: 'Resting', color: const Color(0xFF66BB6A));
-    if (bpm < 120) return (label: 'Light', color: const Color(0xFF9CCC65));
-    if (bpm < 145) return (label: 'Cardio', color: const Color(0xFFFFA726));
-    return (label: 'Peak', color: const Color(0xFFEF5350));
+    if (bpm < 95)
+      return (label: l10n.statZoneResting, color: const Color(0xFF66BB6A));
+    if (bpm < 120)
+      return (label: l10n.statZoneLight, color: const Color(0xFF9CCC65));
+    if (bpm < 145)
+      return (label: l10n.statZoneCardio, color: const Color(0xFFFFA726));
+    return (label: l10n.statZonePeak, color: const Color(0xFFEF5350));
   }
 
   ({String label, Color color}) _recoveryStyle(
+    BuildContext context,
     RecoveryStatus? status,
     ColorScheme scheme,
   ) {
+    final l10n = context.l10n;
     switch (status) {
       case RecoveryStatus.high:
-        return (label: 'High Recovery', color: const Color(0xFF4CAF50));
+        return (label: l10n.statHrRecoveryHigh, color: const Color(0xFF4CAF50));
       case RecoveryStatus.balanced:
-        return (label: 'Balanced', color: const Color(0xFF26A69A));
+        return (
+          label: l10n.statHrRecoveryBalanced,
+          color: const Color(0xFF26A69A)
+        );
       case RecoveryStatus.low:
-        return (label: 'Low / Strained', color: const Color(0xFFFFA726));
+        return (label: l10n.statHrRecoveryLow, color: const Color(0xFFFFA726));
       case null:
-        return (label: 'Awaiting RR Data', color: scheme.outline);
+        return (label: l10n.statHrRecoveryAwaiting, color: scheme.outline);
     }
   }
 
@@ -133,8 +147,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Bluetooth LE Heart Rate Monitors',
-                      style: sheetTheme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      sheetCtx.l10n.statHrBleSheetTitle,
+                      style: sheetTheme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     ValueListenableBuilder<TelemetryState>(
                       valueListenable: _telemetry.stateNotifier,
@@ -143,7 +158,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               )
                             : IconButton(
                                 icon: const Icon(Icons.refresh_rounded),
@@ -155,7 +171,7 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Select your Heart Rate strap, armband, or sensor (0x180D GATT):',
+                  sheetCtx.l10n.statHrBleSheetSubtitle,
                   style: sheetTheme.textTheme.bodySmall?.copyWith(
                     color: sheetTheme.colorScheme.onSurfaceVariant,
                   ),
@@ -183,8 +199,10 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                'Scanning for nearby BLE devices...',
-                                style: TextStyle(color: sheetTheme.colorScheme.onSurfaceVariant),
+                                ctx.l10n.statHrBleScanning,
+                                style: TextStyle(
+                                    color: sheetTheme
+                                        .colorScheme.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -205,27 +223,33 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                           return ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: Icon(
-                              isHr ? Icons.favorite_rounded : Icons.bluetooth_rounded,
+                              isHr
+                                  ? Icons.favorite_rounded
+                                  : Icons.bluetooth_rounded,
                               color: isHr ? const Color(0xFFEF5350) : null,
                             ),
-                            title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            title: Text(name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600)),
                             subtitle: Text(
                               'RSSI: ${r.rssi} dBm • ${r.device.remoteId.str}',
                               style: const TextStyle(fontSize: 11),
                             ),
                             trailing: FilledButton.tonal(
-                              child: const Text('Connect'),
+                              child: Text(ctx.l10n.statHrBleConnect),
                               onPressed: () async {
                                 final messenger = ScaffoldMessenger.of(context);
+                                final l10n = context.l10n;
                                 Navigator.pop(sheetCtx);
-                                final ok = await _telemetry.connectToBleDevice(r.device);
+                                final ok = await _telemetry
+                                    .connectToBleDevice(r.device);
                                 if (!mounted) return;
                                 messenger.showSnackBar(
                                   SnackBar(
                                     content: Text(
                                       ok
-                                          ? 'Connected to $name! Streaming live telemetry.'
-                                          : 'Failed to connect to $name.',
+                                          ? l10n.statHrBleConnectedSnack(name)
+                                          : l10n.statHrBleFailedSnack(name),
                                     ),
                                   ),
                                 );
@@ -250,14 +274,15 @@ class _HeartRateScreenState extends State<HeartRateScreen>
     super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Heart Rate'),
+        title: Text(l10n.statHrTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh telemetry statistics',
+            tooltip: l10n.statHrRefreshTooltip,
             onPressed: _loadStats,
           ),
         ],
@@ -265,7 +290,7 @@ class _HeartRateScreenState extends State<HeartRateScreen>
       body: ValueListenableBuilder<TelemetryState>(
         valueListenable: _telemetry.stateNotifier,
         builder: (context, state, _) {
-          final zone = _zoneForBpm(state.latestBpm, scheme);
+          final zone = _zoneForBpm(context, state.latestBpm, scheme);
           final samples = state.recentSamples;
           final int? sessionMin = samples.isNotEmpty
               ? samples.map((s) => s.bpm).reduce(math.min)
@@ -274,39 +299,46 @@ class _HeartRateScreenState extends State<HeartRateScreen>
               ? samples.map((s) => s.bpm).reduce(math.max)
               : null;
           final int? sessionAvg = samples.isNotEmpty
-              ? (samples.fold<int>(0, (a, s) => a + s.bpm) / samples.length).round()
+              ? (samples.fold<int>(0, (a, s) => a + s.bpm) / samples.length)
+                  .round()
               : null;
 
           final statusLabel = state.ingestionPaused
-              ? 'Paused'
+              ? l10n.statHrStatusPaused
               : state.bleStreaming
-                  ? 'Live · ${state.deviceName ?? 'BLE'}'
+                  ? l10n.statHrStatusLive(state.deviceName ?? 'BLE')
                   : state.wsConnected
-                      ? 'Live · WS'
-                      : 'Offline';
+                      ? l10n.statHrStatusLive('WS')
+                      : l10n.statHrStatusOffline;
           final statusColor = state.ingestionPaused
               ? scheme.error
               : state.isLive
                   ? const Color(0xFF66BB6A)
                   : scheme.outline;
 
-          final minStat = (_serverStats?['minimum_beats_per_minute'] as num?)?.toInt() ?? 0;
-          final avgStat = (_serverStats?['average_beats_per_minute'] as num?)?.toInt() ?? 0;
-          final maxStat = (_serverStats?['maximum_beats_per_minute'] as num?)?.toInt() ?? 0;
+          final minStat =
+              (_serverStats?['minimum_beats_per_minute'] as num?)?.toInt() ?? 0;
+          final avgStat =
+              (_serverStats?['average_beats_per_minute'] as num?)?.toInt() ?? 0;
+          final maxStat =
+              (_serverStats?['maximum_beats_per_minute'] as num?)?.toInt() ?? 0;
           final activeSec =
-              (_serverStats?['streamed_duration_in_seconds'] as num?)?.toInt() ??
+              (_serverStats?['streamed_duration_in_seconds'] as num?)
+                      ?.toInt() ??
                   (_serverStats?['ACTIVE_TIME_SECONDS'] as num?)?.toInt() ??
                   0;
-          final calories = (_serverStats?['calories_burned_in_kcal'] as num?)?.toInt() ??
-              (_serverStats?['CALORIES_BURNED'] as num?)?.toInt() ??
-              0;
+          final calories =
+              (_serverStats?['calories_burned_in_kcal'] as num?)?.toInt() ??
+                  (_serverStats?['CALORIES_BURNED'] as num?)?.toInt() ??
+                  0;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             children: [
               // 1. Live BPM Hero Card
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22)),
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
@@ -351,13 +383,18 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Icon(Icons.favorite_rounded, color: zone.color, size: 40),
+                          Icon(Icons.favorite_rounded,
+                              color: zone.color, size: 40),
                           const SizedBox(width: 12),
                           Text(
-                            state.latestBpm != null ? '${state.latestBpm}' : '--',
+                            state.latestBpm != null
+                                ? '${state.latestBpm}'
+                                : '--',
                             style: theme.textTheme.displayMedium?.copyWith(
                               fontWeight: FontWeight.w800,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
                               height: 1,
                             ),
                           ),
@@ -376,7 +413,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        state.statusMessage,
+                        state.statusMessage.isEmpty
+                            ? l10n.statHrIdleStatus
+                            : state.statusMessage,
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -391,15 +430,20 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         decoration: BoxDecoration(
                           border: Border(
-                            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+                            top: BorderSide(
+                                color: scheme.outlineVariant
+                                    .withValues(alpha: 0.45)),
                           ),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            _buildMiniMetric(theme, 'Session Min', sessionMin?.toString() ?? '--'),
-                            _buildMiniMetric(theme, 'Session Avg', sessionAvg?.toString() ?? '--'),
-                            _buildMiniMetric(theme, 'Session Max', sessionMax?.toString() ?? '--'),
+                            _buildMiniMetric(theme, l10n.statHrSessionMin,
+                                sessionMin?.toString() ?? '--'),
+                            _buildMiniMetric(theme, l10n.statHrSessionAvg,
+                                sessionAvg?.toString() ?? '--'),
+                            _buildMiniMetric(theme, l10n.statHrSessionMax,
+                                sessionMax?.toString() ?? '--'),
                           ],
                         ),
                       ),
@@ -413,25 +457,31 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                           if (!state.wsConnected)
                             FilledButton.icon(
                               icon: const Icon(Icons.sensors_rounded, size: 18),
-                              label: const Text('Live Stream'),
+                              label: Text(l10n.statHrLiveStreamBtn),
                               onPressed: () => _telemetry.connectWebSocket(),
                             )
                           else
                             OutlinedButton.icon(
-                              icon: const Icon(Icons.link_off_rounded, size: 18),
-                              label: const Text('Disconnect WS'),
+                              icon:
+                                  const Icon(Icons.link_off_rounded, size: 18),
+                              label: Text(l10n.statHrDisconnectWsBtn),
                               onPressed: () => _telemetry.disconnectWebSocket(),
                             ),
                           if (!state.bleStreaming)
                             FilledButton.tonalIcon(
-                              icon: const Icon(Icons.bluetooth_searching_rounded, size: 18),
-                              label: const Text('Pair BLE'),
+                              icon: const Icon(
+                                  Icons.bluetooth_searching_rounded,
+                                  size: 18),
+                              label: Text(l10n.statHrPairBleBtn),
                               onPressed: () => _showBleDevicePicker(context),
                             )
                           else
                             OutlinedButton.icon(
-                              icon: const Icon(Icons.bluetooth_connected_rounded, size: 18),
-                              label: Text('Disconnect ${state.deviceName ?? 'BLE'}'),
+                              icon: const Icon(
+                                  Icons.bluetooth_connected_rounded,
+                                  size: 18),
+                              label: Text(l10n.statHrDisconnectBleBtn(
+                                  state.deviceName ?? 'BLE')),
                               onPressed: () => _telemetry.disconnectBleDevice(),
                             ),
                           OutlinedButton.icon(
@@ -441,19 +491,22 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                   : Icons.pause_rounded,
                               size: 18,
                             ),
-                            label: Text(state.ingestionPaused ? 'Resume' : 'Pause'),
+                            label: Text(state.ingestionPaused
+                                ? l10n.statHrResumeBtn
+                                : l10n.statHrPauseBtn),
                             onPressed: () async {
                               final messenger = ScaffoldMessenger.of(context);
-                              final ok = await _telemetry.setIngestionPaused(!state.ingestionPaused);
+                              final ok = await _telemetry
+                                  .setIngestionPaused(!state.ingestionPaused);
                               if (!mounted) return;
                               messenger.showSnackBar(
                                 SnackBar(
                                   content: Text(
                                     ok
                                         ? (!state.ingestionPaused
-                                            ? 'Telemetry ingestion paused'
-                                            : 'Telemetry ingestion resumed')
-                                        : 'Failed to toggle pause (check server sync settings)',
+                                            ? l10n.statHrIngestionPausedSnack
+                                            : l10n.statHrIngestionResumedSnack)
+                                        : l10n.statHrIngestionToggleFailed,
                                   ),
                                 ),
                               );
@@ -461,8 +514,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                           ),
                           if (samples.isNotEmpty)
                             TextButton.icon(
-                              icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                              label: const Text('Clear'),
+                              icon: const Icon(Icons.restart_alt_rounded,
+                                  size: 18),
+                              label: Text(l10n.statClear),
                               onPressed: _telemetry.clearSamples,
                             ),
                         ],
@@ -477,9 +531,11 @@ class _HeartRateScreenState extends State<HeartRateScreen>
               Builder(
                 builder: (context) {
                   final hrv = state.latestHrv;
-                  final recovery = _recoveryStyle(hrv?.recoveryStatus, scheme);
+                  final recovery =
+                      _recoveryStyle(context, hrv?.recoveryStatus, scheme);
                   return Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22)),
                     child: Padding(
                       padding: const EdgeInsets.all(18),
                       child: Column(
@@ -497,8 +553,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'HRV & Recovery',
-                                    style: theme.textTheme.titleMedium?.copyWith(
+                                    l10n.statHrHrvTitle,
+                                    style:
+                                        theme.textTheme.titleMedium?.copyWith(
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -531,7 +588,7 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                               ),
                               _buildMiniMetric(
                                 theme,
-                                'RR Beats',
+                                l10n.statHrRrBeats,
                                 (hrv != null && hrv.validIntervalCount > 0)
                                     ? '${hrv.validIntervalCount}'
                                     : '--',
@@ -541,8 +598,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                           const SizedBox(height: 8),
                           Text(
                             hrv != null
-                                ? 'Live beat-to-beat variability computed on-device and auto-saved to daily health metrics.'
-                                : 'Pair a Bluetooth LE heart rate strap that transmits RR-intervals (0x2A37) for live HRV & recovery insights.',
+                                ? l10n.statHrHrvActiveHint
+                                : l10n.statHrHrvEmptyHint,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -557,7 +614,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
 
               // 2. Real-Time Waveform Card
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22)),
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
@@ -567,13 +625,18 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Real-Time Telemetry Stream',
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                            l10n.statHrWaveformTitle,
+                            style: theme.textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            samples.isNotEmpty ? '${samples.length} samples' : '60s window',
+                            samples.isNotEmpty
+                                ? l10n.statHrSamplesCount(samples.length)
+                                : l10n.statHr60sWindow,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: state.isLive ? const Color(0xFF66BB6A) : scheme.outline,
+                              color: state.isLive
+                                  ? const Color(0xFF66BB6A)
+                                  : scheme.outline,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -586,10 +649,12 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                         child: samples.length < 2
                             ? Container(
                                 decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                                  color: scheme.surfaceContainerHighest
+                                      .withValues(alpha: 0.35),
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
-                                    color: scheme.outlineVariant.withValues(alpha: 0.5),
+                                    color: scheme.outlineVariant
+                                        .withValues(alpha: 0.5),
                                   ),
                                 ),
                                 child: Column(
@@ -599,8 +664,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                         color: scheme.outline, size: 26),
                                     const SizedBox(height: 6),
                                     Text(
-                                      'Connect Live Stream or Pair BLE to view waveform',
-                                      style: theme.textTheme.bodySmall?.copyWith(
+                                      l10n.statHrWaveformEmpty,
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
                                         color: scheme.onSurfaceVariant,
                                       ),
                                     ),
@@ -608,18 +674,24 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                 ),
                               )
                             : Semantics(
-                                label: 'Real-time heart rate waveform: ${samples.length} samples, '
-                                    'latest ${state.latestBpm ?? 0} BPM, '
-                                    'session min ${sessionMin ?? 0}, average ${sessionAvg ?? 0}, max ${sessionMax ?? 0} BPM',
+                                label: l10n.statHrWaveformSemantics(
+                                  samples.length,
+                                  state.latestBpm ?? 0,
+                                  sessionMin ?? 0,
+                                  sessionAvg ?? 0,
+                                  sessionMax ?? 0,
+                                ),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(14),
                                   child: Container(
-                                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                                    color: scheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.3),
                                     child: CustomPaint(
                                       painter: _LiveWaveformPainter(
                                         samples: samples,
                                         lineColor: zone.color,
-                                        gridColor: scheme.outlineVariant.withValues(alpha: 0.35),
+                                        gridColor: scheme.outlineVariant
+                                            .withValues(alpha: 0.35),
                                       ),
                                     ),
                                   ),
@@ -634,7 +706,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
 
               // 3. Telemetry Window Statistics Card
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22)),
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
@@ -644,8 +717,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Window Statistics',
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                            l10n.statHrWindowStatsTitle,
+                            style: theme.textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
                           ),
                           if (_loadingStats)
                             const SizedBox(
@@ -659,10 +733,13 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                       SizedBox(
                         width: double.infinity,
                         child: SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: '24h', label: Text('24H')),
-                            ButtonSegment(value: '7d', label: Text('7D')),
-                            ButtonSegment(value: '30d', label: Text('30D')),
+                          segments: [
+                            ButtonSegment(
+                                value: '24h', label: Text(l10n.statHr24h)),
+                            ButtonSegment(
+                                value: '7d', label: Text(l10n.statHr7d)),
+                            ButtonSegment(
+                                value: '30d', label: Text(l10n.statHr30d)),
                           ],
                           selected: {_statsRange},
                           showSelectedIcon: false,
@@ -681,19 +758,22 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                         mainAxisSpacing: 8,
                         childAspectRatio: 1.35,
                         children: [
-                          _buildStatTile(theme, 'Min', '$minStat', 'bpm', const Color(0xFF66BB6A)),
-                          _buildStatTile(theme, 'Avg', '$avgStat', 'bpm', scheme.primary),
-                          _buildStatTile(theme, 'Max', '$maxStat', 'bpm', const Color(0xFFEF5350)),
+                          _buildStatTile(theme, l10n.statHrStatMin, '$minStat',
+                              'bpm', const Color(0xFF66BB6A)),
+                          _buildStatTile(theme, l10n.statHrStatAvg, '$avgStat',
+                              'bpm', scheme.primary),
+                          _buildStatTile(theme, l10n.statHrStatMax, '$maxStat',
+                              'bpm', const Color(0xFFEF5350)),
                           _buildStatTile(
                             theme,
-                            'Active',
+                            l10n.statHrStatActive,
                             '${(activeSec / 60).round()}',
                             'min',
                             const Color(0xFFFFA726),
                           ),
                           _buildStatTile(
                             theme,
-                            'Burn',
+                            l10n.statHrStatBurn,
                             '$calories',
                             'kcal',
                             const Color(0xFFFF7043),
@@ -708,7 +788,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
 
               // 4. Pair Wear OS Watch Card
               Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22)),
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
@@ -716,18 +797,21 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.watch_rounded, color: scheme.primary, size: 22),
+                          Icon(Icons.watch_rounded,
+                              color: scheme.primary, size: 22),
                           const SizedBox(width: 8),
                           Text(
-                            'Pair Wear OS Watch',
-                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                            l10n.statHrPairWatchTitle,
+                            style: theme.textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Open Pawsitive WatchApp, tap Link to get a 6-digit code, and approve it below.',
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        l10n.statHrPairWatchSubtitle,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -737,7 +821,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                               controller: _watchCodeController,
                               keyboardType: TextInputType.number,
                               maxLength: 6,
-                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly
+                              ],
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 18,
@@ -749,7 +835,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                 counterText: '',
                                 hintText: '000000',
                                 isDense: true,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14)),
                               ),
                               onChanged: (_) => setState(() {}),
                             ),
@@ -760,11 +847,13 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                 ? const SizedBox(
                                     width: 16,
                                     height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
                                   )
                                 : const Icon(Icons.link_rounded, size: 18),
-                            label: const Text('Approve'),
-                            onPressed: _approvingWatch || _watchCodeController.text.trim().length != 6
+                            label: Text(l10n.statHrApproveBtn),
+                            onPressed: _approvingWatch ||
+                                    _watchCodeController.text.trim().length != 6
                                 ? null
                                 : _handleApproveWatch,
                           ),
@@ -779,20 +868,25 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                 ? const SizedBox(
                                     width: 16,
                                     height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
                                   )
                                 : const Icon(Icons.watch_rounded, size: 18),
-                            label: const Text('Auto-Pair Connected Watch (Bluetooth)'),
-                            onPressed: _autoPairingWatch ? null : _handleAutoPairWatch,
+                            label: Text(l10n.statHrAutoPairBtn),
+                            onPressed:
+                                _autoPairingWatch ? null : _handleAutoPairWatch,
                           ),
                         ),
                       ],
                       if (_watchPairFeedback != null) ...[
                         const SizedBox(height: 10),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
                           decoration: BoxDecoration(
-                            color: (_watchPairFeedback!.ok ? Colors.green : scheme.error)
+                            color: (_watchPairFeedback!.ok
+                                    ? Colors.green
+                                    : scheme.error)
                                 .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -803,7 +897,9 @@ class _HeartRateScreenState extends State<HeartRateScreen>
                                     ? Icons.check_circle_outline_rounded
                                     : Icons.error_outline_rounded,
                                 size: 16,
-                                color: _watchPairFeedback!.ok ? Colors.green : scheme.error,
+                                color: _watchPairFeedback!.ok
+                                    ? Colors.green
+                                    : scheme.error,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
@@ -859,7 +955,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
           ],
           Text(
             label,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: color),
+            style: TextStyle(
+                fontSize: 11.5, fontWeight: FontWeight.w700, color: color),
           ),
         ],
       ),
@@ -898,7 +995,8 @@ class _HeartRateScreenState extends State<HeartRateScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        color:
+            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -996,7 +1094,10 @@ class _LiveWaveformPainter extends CustomPainter {
       ..close();
 
     _fillPaint.shader = LinearGradient(
-      colors: [lineColor.withValues(alpha: 0.32), lineColor.withValues(alpha: 0.0)],
+      colors: [
+        lineColor.withValues(alpha: 0.32),
+        lineColor.withValues(alpha: 0.0)
+      ],
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
     ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));

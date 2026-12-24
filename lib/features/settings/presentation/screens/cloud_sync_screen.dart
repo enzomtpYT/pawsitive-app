@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/l10n_context.dart';
 import '../../../../core/network/auth_api_service.dart';
 import '../../../../core/network/sync_service.dart';
 import '../../../../core/wear/wear_companion_service.dart';
@@ -24,7 +25,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
   bool _obscureToken = true;
   bool _allowInsecureHttp = false;
   bool _isSyncing = false;
-  String _syncStatus = 'Ready';
+  _SyncState _syncState = _SyncState.ready;
   int _lastSyncTs = 0;
   ServerCompatibilityResult? _compat;
   bool _checkingCompat = false;
@@ -73,18 +74,16 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     if (url.isEmpty) return true;
     if (!SyncService.isValidServerUrl(url)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Server URL must start with https:// (or http:// for local LAN).'),
+        SnackBar(
+          content: Text(context.l10n.setASyncInvalidUrl),
         ),
       );
       return false;
     }
     if (SyncService.isInsecureHttpUrl(url) && !_allowInsecureHttp) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'HTTPS is enforced by default. Enable "Allow insecure HTTP (LAN)" below to connect over cleartext http://.',
-          ),
+        SnackBar(
+          content: Text(context.l10n.setASyncHttpsEnforced),
         ),
       );
       return false;
@@ -110,7 +109,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     await WearCompanionService.instance.syncServerConfigToWatch();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cloud Sync credentials saved')),
+        SnackBar(content: Text(context.l10n.setASyncCredentialsSaved)),
       );
     }
   }
@@ -120,14 +119,14 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     final token = _tokenController.text.trim();
     if (url.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your Server URL first.')),
+        SnackBar(content: Text(context.l10n.setASyncEnterUrlFirst)),
       );
       return;
     }
     if (!_validateUrlOrNotify(url)) return;
     if (token.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your Auth Token / API Key.')),
+        SnackBar(content: Text(context.l10n.setASyncEnterTokenFirst)),
       );
       return;
     }
@@ -138,7 +137,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
 
     setState(() {
       _isSyncing = true;
-      _syncStatus = forceFull ? 'Running full sync...' : 'Syncing delta...';
+      _syncState = forceFull ? _SyncState.fullSyncing : _SyncState.deltaSyncing;
     });
 
     try {
@@ -148,7 +147,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       setState(() {
         _isSyncing = false;
         _lastSyncTs = lastTs;
-        _syncStatus = result.success ? 'Sync complete' : 'Sync failed';
+        _syncState = result.success ? _SyncState.complete : _SyncState.failed;
       });
       if (result.success) {
         widget.onDataChanged();
@@ -158,8 +157,8 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
             SnackBar(
               content: Text(
                 forceFull
-                    ? 'Full sync complete! All entries and settings synchronized.'
-                    : 'Sync successful! Entries updated.',
+                    ? context.l10n.setASyncFullComplete
+                    : context.l10n.setASyncDeltaComplete,
               ),
             ),
           );
@@ -169,7 +168,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       if (mounted) {
         setState(() {
           _isSyncing = false;
-          _syncStatus = 'Sync error — check connection and settings';
+          _syncState = _SyncState.error;
         });
       }
     }
@@ -180,7 +179,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     if (url.isEmpty || !_validateUrlOrNotify(url)) {
       if (url.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enter your Server URL before starting OAuth sign-in.')),
+          SnackBar(content: Text(context.l10n.setASyncEnterUrlBeforeOAuth)),
         );
       }
       return;
@@ -205,7 +204,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           scrollable: true,
-          title: const Text('OAuth2 PKCE Sign-In'),
+          title: Text(ctx.l10n.setASyncOAuthTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,18 +212,21 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
               DropdownButtonFormField<String>(
                 initialValue: selectedProvider,
                 decoration: InputDecoration(
-                  labelText: 'Identity Provider',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  labelText: ctx.l10n.setASyncIdentityProvider,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'voidauth', child: Text('OIDC / VoidAuth')),
+                  DropdownMenuItem(
+                      value: 'voidauth', child: Text('OIDC / VoidAuth')),
                   DropdownMenuItem(value: 'google', child: Text('Google')),
                   DropdownMenuItem(value: 'discord', child: Text('Discord')),
                 ],
                 onChanged: activeSession != null
                     ? null
                     : (val) {
-                        if (val != null) setDialogState(() => selectedProvider = val);
+                        if (val != null)
+                          setDialogState(() => selectedProvider = val);
                       },
               ),
               const SizedBox(height: 12),
@@ -237,7 +239,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.open_in_browser_rounded, size: 18),
-                  label: const Text('Launch Browser Sign-In'),
+                  label: Text(ctx.l10n.setASyncLaunchBrowser),
                   onPressed: busy
                       ? null
                       : () async {
@@ -246,7 +248,8 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                             dialogError = null;
                           });
                           try {
-                            final session = await AuthApiService.instance.startOAuthFlow(
+                            final session =
+                                await AuthApiService.instance.startOAuthFlow(
                               baseUrl: url,
                               provider: selectedProvider,
                             );
@@ -259,24 +262,26 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                             });
                           } catch (e) {
                             setDialogState(() {
-                              dialogError = e.toString().replaceFirst('Exception: ', '');
+                              dialogError =
+                                  e.toString().replaceFirst('Exception: ', '');
                               busy = false;
                             });
                           }
                         },
                 )
               else ...[
-                const Text(
-                  'Complete sign-in in your browser, then paste the callback URL or authorization code below:',
-                  style: TextStyle(fontSize: 12.5),
+                Text(
+                  ctx.l10n.setASyncOAuthPasteDesc,
+                  style: const TextStyle(fontSize: 12.5),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: codeController,
                   decoration: InputDecoration(
-                    labelText: 'Callback URL or Code',
+                    labelText: ctx.l10n.setASyncCallbackLabel,
                     hintText: 'pawsitive://oauth/callback?code=...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ],
@@ -284,13 +289,16 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                 const SizedBox(height: 10),
                 Text(
                   dialogError!,
-                  style: TextStyle(color: Theme.of(ctx).colorScheme.error, fontSize: 12),
+                  style: TextStyle(
+                      color: Theme.of(ctx).colorScheme.error, fontSize: 12),
                 ),
               ],
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ctx.l10n.cancel)),
             if (activeSession != null)
               FilledButton(
                 onPressed: busy
@@ -301,7 +309,8 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                           dialogError = null;
                         });
                         try {
-                          final ok = await AuthApiService.instance.completeOAuthCallback(
+                          final ok = await AuthApiService.instance
+                              .completeOAuthCallback(
                             baseUrl: url,
                             session: activeSession!,
                             codeOrCallbackUrl: codeController.text,
@@ -311,23 +320,26 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                             await _load();
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Signed in via OAuth2 PKCE!')),
+                                SnackBar(
+                                    content: Text(
+                                        context.l10n.setASyncOAuthSuccess)),
                               );
                             }
                           } else {
                             setDialogState(() {
-                              dialogError = 'Code exchange failed. Check code and try again.';
+                              dialogError = ctx.l10n.setASyncOAuthFailed;
                               busy = false;
                             });
                           }
                         } catch (e) {
                           setDialogState(() {
-                            dialogError = e.toString().replaceFirst('Exception: ', '');
+                            dialogError =
+                                e.toString().replaceFirst('Exception: ', '');
                             busy = false;
                           });
                         }
                       },
-                child: const Text('Complete Sign-In'),
+                child: Text(ctx.l10n.setASyncCompleteSignIn),
               ),
           ],
         ),
@@ -347,14 +359,14 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           scrollable: true,
-          title: const Text('QR / Quick-Login Payload'),
+          title: Text(ctx.l10n.setASyncQuickLoginTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Scan a Pawsitive Quick-Login QR code or paste its pawsitive://login URI or JSON payload below:',
-                style: TextStyle(fontSize: 12.5),
+              Text(
+                ctx.l10n.setASyncQuickLoginDesc,
+                style: const TextStyle(fontSize: 12.5),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -362,35 +374,41 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                 maxLines: 3,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: 'Quick-Login URI or JSON',
-                  hintText: 'pawsitive://login?server=https://...&token=paw_pat_...',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  labelText: ctx.l10n.setASyncQuickLoginLabel,
+                  hintText:
+                      'pawsitive://login?server=https://...&token=paw_pat_...',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
               ),
               if (errorText != null) ...[
                 const SizedBox(height: 8),
                 Text(
                   errorText!,
-                  style: TextStyle(color: Theme.of(ctx).colorScheme.error, fontSize: 12),
+                  style: TextStyle(
+                      color: Theme.of(ctx).colorScheme.error, fontSize: 12),
                 ),
               ],
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ctx.l10n.cancel)),
             FilledButton(
               onPressed: () async {
-                final parsed = AuthApiService.parseQuickLoginPayload(payloadController.text);
+                final parsed = AuthApiService.parseQuickLoginPayload(
+                    payloadController.text);
                 if (parsed == null) {
                   setDialogState(() {
-                    errorText = 'Unrecognized QR / quick-login payload.';
+                    errorText = ctx.l10n.setASyncQuickLoginInvalid;
                   });
                   return;
                 }
-                if (SyncService.isInsecureHttpUrl(parsed.serverUrl) && !_allowInsecureHttp) {
+                if (SyncService.isInsecureHttpUrl(parsed.serverUrl) &&
+                    !_allowInsecureHttp) {
                   setDialogState(() {
-                    errorText =
-                        'Payload uses cleartext http://. Enable "Allow insecure HTTP (LAN)" first.';
+                    errorText = ctx.l10n.setASyncQuickLoginInsecure;
                   });
                   return;
                 }
@@ -399,7 +417,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                 _tokenController.text = parsed.token;
                 await _saveCredentials();
               },
-              child: const Text('Apply'),
+              child: Text(ctx.l10n.setASyncApply),
             ),
           ],
         ),
@@ -418,28 +436,48 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     super.dispose();
   }
 
-  String _formatLastSync(int ts) {
-    if (ts <= 0) return 'Never synced';
+  String _formatLastSync(BuildContext context, int ts) {
+    if (ts <= 0) return context.l10n.setASyncNeverSynced;
     final dt = DateTime.fromMillisecondsSinceEpoch(ts).toLocal();
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} $hh:$mm';
   }
 
+  String _localizedSyncStatus(BuildContext context) {
+    switch (_syncState) {
+      case _SyncState.ready:
+        return context.l10n.setASyncStatusReady;
+      case _SyncState.fullSyncing:
+        return context.l10n.setASyncStatusFull;
+      case _SyncState.deltaSyncing:
+        return context.l10n.setASyncStatusDelta;
+      case _SyncState.complete:
+        return context.l10n.setASyncStatusComplete;
+      case _SyncState.failed:
+        return context.l10n.setASyncStatusFailed;
+      case _SyncState.error:
+        return context.l10n.setASyncStatusError;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final isUsingInsecureHttp = SyncService.isInsecureHttpUrl(_urlController.text);
+    final isUsingInsecureHttp =
+        SyncService.isInsecureHttpUrl(_urlController.text);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cloud Sync')),
+      appBar: AppBar(title: Text(context.l10n.settingsCloudSync)),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(
+            16, 12, 16, 16 + MediaQuery.paddingOf(context).bottom),
         children: [
           // Connection Status Banner Card
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
@@ -447,7 +485,9 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: (_compat?.reachable == true ? Colors.green : scheme.primary)
+                      color: (_compat?.reachable == true
+                              ? Colors.green
+                              : scheme.primary)
                           .withValues(alpha: 0.14),
                       shape: BoxShape.circle,
                     ),
@@ -455,7 +495,9 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                       _compat?.reachable == true
                           ? Icons.cloud_done_rounded
                           : Icons.cloud_outlined,
-                      color: _compat?.reachable == true ? Colors.green : scheme.primary,
+                      color: _compat?.reachable == true
+                          ? Colors.green
+                          : scheme.primary,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -465,13 +507,16 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                       children: [
                         Text(
                           _compat?.reachable == true
-                              ? 'Connected · Server v${_compat!.serverVersion}'
-                              : 'Local / Offline',
-                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                              ? context.l10n.setASyncConnectedServer(
+                                  _compat!.serverVersion ?? '')
+                              : context.l10n.setASyncLocalOffline,
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Last sync: ${_formatLastSync(_lastSyncTs)}',
+                          context.l10n.setASyncLastSync(
+                              _formatLastSync(context, _lastSyncTs)),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -488,7 +533,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                           )
                         : const Icon(Icons.refresh_rounded),
                     onPressed: _checkingCompat ? null : _checkCompat,
-                    tooltip: 'Test server health',
+                    tooltip: context.l10n.setASyncTestHealthTooltip,
                   ),
                 ],
               ),
@@ -507,13 +552,14 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800, size: 20),
+                  Icon(Icons.warning_amber_rounded,
+                      color: Colors.amber.shade800, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       isUsingInsecureHttp
-                          ? 'Cleartext HTTP / WS detected. Tokens and metadata are only protected by TLS when using https://. Only use http:// on a trusted private LAN.'
-                          : 'Insecure HTTP / WS opt-in is enabled for private LAN servers. Prefer https:// whenever available.',
+                          ? context.l10n.setASyncCleartextWarning
+                          : context.l10n.setASyncInsecureOptInInfo,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurface,
                         fontWeight: FontWeight.w500,
@@ -528,25 +574,28 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
 
           // Endpoint & Token Card
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Server Configuration',
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                    context.l10n.setASyncServerConfig,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: _urlController,
                     keyboardType: TextInputType.url,
                     decoration: InputDecoration(
-                      labelText: 'Server URL',
+                      labelText: context.l10n.setASyncServerUrlLabel,
                       hintText: 'https://pawsitive.yourdomain.com',
                       prefixIcon: const Icon(Icons.dns_outlined),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14)),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -554,27 +603,32 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                     controller: _tokenController,
                     obscureText: _obscureToken,
                     decoration: InputDecoration(
-                      labelText: 'Personal Access Token (paw_pat_...)',
+                      labelText: context.l10n.setASyncPatLabel,
                       prefixIcon: const Icon(Icons.vpn_key_outlined),
                       suffixIcon: IconButton(
                         icon: Icon(
-                          _obscureToken ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                          _obscureToken
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
                         ),
-                        onPressed: () => setState(() => _obscureToken = !_obscureToken),
+                        onPressed: () =>
+                            setState(() => _obscureToken = !_obscureToken),
                       ),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14)),
                     ),
                   ),
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Allow insecure HTTP / WS (LAN only)',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    title: Text(
+                      context.l10n.setASyncAllowInsecureTitle,
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w600),
                     ),
-                    subtitle: const Text(
-                      'Required only for self-hosted local network servers without TLS',
-                      style: TextStyle(fontSize: 12),
+                    subtitle: Text(
+                      context.l10n.setASyncAllowInsecureSubtitle,
+                      style: const TextStyle(fontSize: 12),
                     ),
                     value: _allowInsecureHttp,
                     onChanged: _isSyncing ? null : _toggleAllowInsecureHttp,
@@ -586,30 +640,34 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                         child: OutlinedButton.icon(
                           onPressed: _isSyncing ? null : _saveCredentials,
                           icon: const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('Save'),
+                          label: Text(context.l10n.save),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: _isSyncing ? null : () => _triggerSync(forceFull: false),
+                          onPressed: _isSyncing
+                              ? null
+                              : () => _triggerSync(forceFull: false),
                           icon: _isSyncing
                               ? const SizedBox(
                                   width: 16,
                                   height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : const Icon(Icons.sync_rounded, size: 18),
-                          label: const Text('Sync Now'),
+                          label: Text(context.l10n.setASyncNowButton),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   FilledButton.tonalIcon(
-                    onPressed: _isSyncing ? null : () => _triggerSync(forceFull: true),
+                    onPressed:
+                        _isSyncing ? null : () => _triggerSync(forceFull: true),
                     icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                    label: const Text('Force Full Re-Sync'),
+                    label: Text(context.l10n.setASyncForceFullButton),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -624,19 +682,21 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _isSyncing ? null : _showQuickLoginQrDialog,
-                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                          label: const Text('QR Quick-Login'),
+                          onPressed:
+                              _isSyncing ? null : _showQuickLoginQrDialog,
+                          icon: const Icon(Icons.qr_code_scanner_rounded,
+                              size: 18),
+                          label: Text(context.l10n.setASyncQrQuickLoginButton),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    _syncStatus,
+                    _localizedSyncStatus(context),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: _syncStatus.contains('complete')
+                      color: _syncState == _SyncState.complete
                           ? Colors.green
                           : scheme.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
@@ -648,20 +708,23 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
           ),
           const SizedBox(height: 12),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
               leading: Icon(Icons.security_rounded, color: scheme.primary),
-              title: const Text(
-                'PATs & Active Sessions',
-                style: TextStyle(fontWeight: FontWeight.bold),
+              title: Text(
+                context.l10n.setASyncPatsSessionsTitle,
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              subtitle: const Text('Create/revoke scoped API tokens and sign out other sessions'),
+              subtitle: Text(context.l10n.setASyncPatsSessionsSubtitle),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const AccountSecurityScreen()),
+                  MaterialPageRoute(
+                      builder: (_) => const AccountSecurityScreen()),
                 );
               },
             ),
@@ -671,3 +734,5 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
     );
   }
 }
+
+enum _SyncState { ready, fullSyncing, deltaSyncing, complete, failed, error }

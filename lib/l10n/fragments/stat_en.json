@@ -1,0 +1,857 @@
+{
+  "statScreenTitle": "Statistics",
+  "statExportAnalyticsTooltip": "Export analytics",
+  "statExportCsv": "Export Analytics (CSV)",
+  "statExportJson": "Export Analytics (JSON)",
+  "statRefreshBiometricsTooltip": "Refresh biometrics",
+  "statExportSaved": "Saved {fileName}",
+  "@statExportSaved": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "statExportShareTitle": "Export Pawsitive Analytics",
+  "statExported": "Exported {fileName}",
+  "@statExported": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "statExportSavedLocal": "Saved analytics to exports/{fileName}",
+  "@statExportSavedLocal": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "statExportFailed": "Export failed: {error}",
+  "@statExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statEmptyTitle": "Log some days to unlock insights!",
+  "statEmptySubtitle": "Your mood trajectory, tag drivers, habit correlations, and heart rate stats will appear here.",
+  "statRange30d": "30D",
+  "statRange90d": "90D",
+  "statRange1y": "1Y",
+  "statRangeAll": "All",
+  "statTabOverview": "Overview",
+  "statTabDrivers": "Drivers",
+  "statTabHabitsHr": "Habits & HR",
+  "statCrossFilterActive": "Cross-filter active · {count} matching days",
+  "@statCrossFilterActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCrossFilterPrompt": "Cross-filter by tag or emotion",
+  "statClear": "Clear",
+  "statReset": "Reset",
+  "statEmptyFilterNotice": "No logged days match the active cross-filter in {range}.",
+  "@statEmptyFilterNotice": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "statAverageMood": "Average Mood",
+  "statVsPriorRange": "{delta} vs prior {range}",
+  "@statVsPriorRange": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "statLoggedDaysCount": "{count} logged days",
+  "@statLoggedDaysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCurrentStreak": "Current Streak",
+  "statBestStreak": "Best streak: {days}d",
+  "@statBestStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statDayUnit": "d",
+  "statConsistency": "Consistency",
+  "statOfSpanDays": "{logged} of {total} days",
+  "@statOfSpanDays": {
+    "placeholders": {
+      "logged": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "statVolatility": "Volatility",
+  "statIntraDaySpread": "Intra-day spread {spread}",
+  "@statIntraDaySpread": {
+    "placeholders": {
+      "spread": {
+        "type": "String"
+      }
+    }
+  },
+  "statLowerSteadier": "Lower = steadier",
+  "statTrajectoryTitle": "Mood Trajectory & 7d MA",
+  "statTrajectorySubtitle": "Touch or drag to inspect exact days",
+  "statLegend7dMa": "7d MA",
+  "statTrajectoryEmpty": "Log at least 2 days in this window to view trajectory.",
+  "statWeekdayRhythmTitle": "Weekday Rhythm",
+  "statWeekdayRhythmSubtitle": "Average mood score from Monday to Sunday",
+  "statMoodDistributionTitle": "Mood Distribution",
+  "statMoodVeryBad": "Very Bad",
+  "statMoodBad": "Bad",
+  "statMoodNeutral": "Neutral",
+  "statMoodGood": "Good",
+  "statMoodVeryGood": "Very Good",
+  "statRecapWeekly": "Weekly",
+  "statRecapMonthly": "Monthly",
+  "statRecapDigestTitle": "{period} Recap Digest",
+  "@statRecapDigestTitle": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapLocalRange": "100% local · {start} → {end}",
+  "@statRecapLocalRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecap7d": "7D",
+  "statRecap30d": "30D",
+  "statRecapEmpty": "No entries logged in this {period} window yet.",
+  "@statRecapEmpty": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapAvg": "Avg {avg}",
+  "@statRecapAvg": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapVsPrev": "{delta} vs prev",
+  "@statRecapVsPrev": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapCheckIns": "{count} check-ins",
+  "@statRecapCheckIns": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statRecapStreak": "Streak {days}d",
+  "@statRecapStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "statRecapGoals": "{pct}% goals",
+  "@statRecapGoals": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "statRecapHabitTargetHit": "Habit target hit",
+  "statRecapPeakDay": "Peak Day",
+  "statRecapToughestDay": "Toughest Day",
+  "statHeatmapTitle": "52-Week Mood Heatmap",
+  "statHeatmapSubtitle": "{count} logged days over the past year",
+  "@statHeatmapSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statWeekdayInitialMon": "M",
+  "statWeekdayInitialTue": "T",
+  "statWeekdayInitialWed": "W",
+  "statWeekdayInitialThu": "T",
+  "statWeekdayInitialFri": "F",
+  "statWeekdayInitialSat": "S",
+  "statWeekdayInitialSun": "S",
+  "statWeekdayShortMon": "Mon",
+  "statWeekdayShortTue": "Tue",
+  "statWeekdayShortWed": "Wed",
+  "statWeekdayShortThu": "Thu",
+  "statWeekdayShortFri": "Fri",
+  "statWeekdayShortSat": "Sat",
+  "statWeekdayShortSun": "Sun",
+  "statTimeOfDayTitle": "Time-of-Day Mood Curve",
+  "statTimeOfDaySubtitleData": "From {count} timestamped check-ins",
+  "@statTimeOfDaySubtitleData": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statTimeOfDaySubtitleEmpty": "Check-in timestamps unlock morning-to-night mood curves",
+  "statTimeOfDayEmpty": "Log new mood check-ins to record time-of-day patterns across morning, midday, afternoon, evening, and night.",
+  "statPeriodMorning": "Morning",
+  "statPeriodMidday": "Midday",
+  "statPeriodAfternoon": "Afternoon",
+  "statPeriodEvening": "Evening",
+  "statPeriodNight": "Night",
+  "statTooltipAvg": "Avg: {avg}",
+  "@statTooltipAvg": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "statMoodRecoveryTitle": "Mood Recovery & Rebound",
+  "statMoodRecoverySubtitle": "Rebound from low days (≤2) to good (≥4) within 1–2 days",
+  "statMoodRecoveryNoLowDays": "No low mood days (score ≤ 2) in this period — steady sailing!",
+  "statMoodRecoveryNeedFollowUp": "Log follow-up days after low mood days to model your rebound rate.",
+  "statReboundRateTitle": "1–2d Rebound Rate",
+  "statReboundOfLowDays": "{rebounded} of {total} low days",
+  "@statReboundOfLowDays": {
+    "placeholders": {
+      "rebounded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "statAvgRecoveryTimeTitle": "Avg Recovery Time",
+  "statDaysValue": "{days} days",
+  "@statDaysValue": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "statTotalLowDays": "{count} total low days",
+  "@statTotalLowDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statTopReboundTags": "Top Rebound-Associated Tags",
+  "statTooltipMoodLine": "Mood: {score}/5 ({label})",
+  "@statTooltipMoodLine": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "statSameDayImpact": "Same-Day Impact",
+  "statNextDayLag1": "Next-Day (Lag-1)",
+  "statMinSampleSize": "Min sample size",
+  "statNextDayCarryoverTitle": "Next-Day Carryover Impact",
+  "statMoodBoostersDrainersTitle": "Mood Boosters & Drainers",
+  "statDriversSubtitle": "Delta from baseline ({baseline}) · two-tailed p-values · n < 7 muted",
+  "@statDriversSubtitle": {
+    "placeholders": {
+      "baseline": {
+        "type": "String"
+      }
+    }
+  },
+  "statDriversEmpty": "Not enough repeated tags in this range yet. Lower min samples or log more days.",
+  "statTopBoosters": "Top Boosters",
+  "statMoodDrainers": "Mood Drainers",
+  "statFrequentTagsTitle": "Frequent Tags & Emotions",
+  "statFrequentTagsSubtitle": "Tap any chip to cross-filter all statistics",
+  "statNoTagsLogged": "No tags logged in this period.",
+  "statDriverAvgLabel": "{delta} (avg {avg}, n={count}{rText})",
+  "@statDriverAvgLabel": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "rText": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoOccurrenceTitle": "Tag Co-Occurrence Pairs",
+  "statCoOccurrenceSubtitle": "Tags & emotions most frequently logged together",
+  "statCoOccurrenceEmpty": "Log days with multiple tags or emotions to reveal co-occurrence pairs.",
+  "statHabitVolumeTitle": "Habit Volume & Mood Impact",
+  "statHabitEmpty": "Create Counter or Duration habits in Settings → Tags & Categories and log days to view habit insights.",
+  "statTotalVolume": "Total Volume",
+  "statActiveDaysCount": "{count} active days",
+  "@statActiveDaysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statGoalHitRate": "Goal Hit Rate",
+  "statCompletion": "Completion",
+  "statTargetPerPeriod": "Target {value}/{period}",
+  "@statTargetPerPeriod": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "statPeriodWk": "wk",
+  "statPeriodDay": "d",
+  "statStreakAndBest": "Streak {current}d (Best {best}d)",
+  "@statStreakAndBest": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "best": {
+        "type": "int"
+      }
+    }
+  },
+  "statMoodDelta": "Mood Delta",
+  "statNeedMoreLogsForR": "Need more logs for r",
+  "statAvgActiveDay": "Avg / Active Day",
+  "statDailyHabitTimeline": "Daily Habit Timeline",
+  "statDailyPaceTarget": "Daily Pace Target",
+  "statGoalTarget": "Goal Target",
+  "statDosageTierTitle": "Dosage Tier vs. Average Mood",
+  "statHeartRateMoodTitle": "Heart Rate & Mood",
+  "statLoadingHrHistory": "Loading daily heart rate history...",
+  "statNoHrHistory": "No daily heart rate history in this range yet. Pair your Wear OS watch or BLE monitor in the Heart Rate tab.",
+  "statAvgRestingP10": "Avg Resting (p10)",
+  "statMatchedDays": "{count} matched days",
+  "@statMatchedDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statAvgDailyBpm": "Avg Daily BPM",
+  "statHrDaysCount": "{count} HR days",
+  "@statHrDaysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statPeakRecorded": "Peak Recorded",
+  "statMaxInRange": "Max in {range}",
+  "@statMaxInRange": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "statCardioPlusPeak": "Cardio + Peak",
+  "statCardioThreshold": "≥120 BPM time",
+  "statDailyBpmChartTitle": "Daily Resting / Avg / Max BPM",
+  "statLegendRest": "Rest",
+  "statLegendAvg": "Avg",
+  "statLegendMax": "Max",
+  "statHrZonesTitle": "HR Zones Breakdown (min/day)",
+  "statZoneResting": "Resting",
+  "statZoneLight": "Light",
+  "statZoneCardio": "Cardio",
+  "statZonePeak": "Peak",
+  "statZoneIdle": "Idle",
+  "statBpmMoodScatterTitle": "BPM × Mood Scatter & Trend",
+  "statGoalLabel": "Goal",
+  "statGoalWithVal": "Goal {val}",
+  "@statGoalWithVal": {
+    "placeholders": {
+      "val": {
+        "type": "String"
+      }
+    }
+  },
+  "statPaceWithVal": "Pace {val}/d",
+  "@statPaceWithVal": {
+    "placeholders": {
+      "val": {
+        "type": "String"
+      }
+    }
+  },
+  "statMoodScoreInline": "Mood {score}/5",
+  "@statMoodScoreInline": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "statHabitMatrixTitle": "Habit × Habit Correlation Matrix",
+  "statHabitMatrixSubtitle": "Pairwise Pearson r with two-tailed p-values",
+  "statZoneTooltip": "Rest {rest}m · Light {light}m\nCardio {cardio}m · Peak {peak}m",
+  "@statZoneTooltip": {
+    "placeholders": {
+      "rest": {
+        "type": "int"
+      },
+      "light": {
+        "type": "int"
+      },
+      "cardio": {
+        "type": "int"
+      },
+      "peak": {
+        "type": "int"
+      }
+    }
+  },
+  "statScatterNeedOverlap": "Need at least 2 overlapping HR + mood days.",
+  "statHealthCorrTitle": "Sleep, Steps & HRV (RMSSD) × Mood",
+  "statHealthCorrSubtitle": "Daily health telemetry correlations with two-tailed p-values",
+  "statHealthCorrEmpty": "Sync Health Connect (sleep & steps) or stream HRV (RMSSD) from a BLE/Wear OS monitor to unlock wellness correlations.",
+  "statNoDataInRange": "No data in this range",
+  "statNeed3Days": "Need ≥3d",
+  "statAvgDaysLabel": "Avg {avg} · n={count} days",
+  "@statAvgDaysLabel": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statBpmTooltip": "{bpm} bpm · Mood {mood}/5",
+  "@statBpmTooltip": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      },
+      "mood": {
+        "type": "int"
+      }
+    }
+  },
+  "statBiometricsTooltip": "Rest: {rest} · Avg: {avg} · Max: {max}",
+  "@statBiometricsTooltip": {
+    "placeholders": {
+      "rest": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "statSmallSampleTooltip": "Small sample size (n={n} < {threshold})",
+  "@statSmallSampleTooltip": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "statLowSampleBadge": "Low n ({n})",
+  "@statLowSampleBadge": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "statMetricSleepDuration": "Sleep Duration",
+  "statMetricDailySteps": "Daily Steps",
+  "statMetricHrvRmssd": "HRV (RMSSD)",
+  "statRecapAvgSleep": "Avg sleep {sleep}{r}",
+  "@statRecapAvgSleep": {
+    "placeholders": {
+      "sleep": {
+        "type": "String"
+      },
+      "r": {
+        "type": "String"
+      }
+    }
+  },
+  "statRecapHrvNote": "HRV {hrv} ms{r}",
+  "@statRecapHrvNote": {
+    "placeholders": {
+      "hrv": {
+        "type": "int"
+      },
+      "r": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrTitle": "Heart Rate",
+  "statHrRefreshTooltip": "Refresh telemetry statistics",
+  "statHrBleSheetTitle": "Bluetooth LE Heart Rate Monitors",
+  "statHrBleSheetSubtitle": "Select your Heart Rate strap, armband, or sensor (0x180D GATT):",
+  "statHrBleScanning": "Scanning for nearby BLE devices...",
+  "statHrBleConnect": "Connect",
+  "statHrBleConnectedSnack": "Connected to {name}! Streaming live telemetry.",
+  "@statHrBleConnectedSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrBleFailedSnack": "Failed to connect to {name}.",
+  "@statHrBleFailedSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrStatusPaused": "Paused",
+  "statHrStatusLive": "Live · {source}",
+  "@statHrStatusLive": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrStatusOffline": "Offline",
+  "statHrSessionMin": "Session Min",
+  "statHrSessionAvg": "Session Avg",
+  "statHrSessionMax": "Session Max",
+  "statHrLiveStreamBtn": "Live Stream",
+  "statHrDisconnectWsBtn": "Disconnect WS",
+  "statHrPairBleBtn": "Pair BLE",
+  "statHrDisconnectBleBtn": "Disconnect {device}",
+  "@statHrDisconnectBleBtn": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "statHrResumeBtn": "Resume",
+  "statHrPauseBtn": "Pause",
+  "statHrIngestionPausedSnack": "Telemetry ingestion paused",
+  "statHrIngestionResumedSnack": "Telemetry ingestion resumed",
+  "statHrIngestionToggleFailed": "Failed to toggle pause (check server sync settings)",
+  "statHrRecoveryHigh": "High Recovery",
+  "statHrRecoveryBalanced": "Balanced",
+  "statHrRecoveryLow": "Low / Strained",
+  "statHrRecoveryAwaiting": "Awaiting RR Data",
+  "statHrHrvTitle": "HRV & Recovery",
+  "statHrRrBeats": "RR Beats",
+  "statHrHrvActiveHint": "Live beat-to-beat variability computed on-device and auto-saved to daily health metrics.",
+  "statHrHrvEmptyHint": "Pair a Bluetooth LE heart rate strap that transmits RR-intervals (0x2A37) for live HRV & recovery insights.",
+  "statHrWaveformTitle": "Real-Time Telemetry Stream",
+  "statHrSamplesCount": "{count} samples",
+  "@statHrSamplesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statHr60sWindow": "60s window",
+  "statHrWaveformEmpty": "Connect Live Stream or Pair BLE to view waveform",
+  "statHrWaveformSemantics": "Real-time heart rate waveform: {count} samples, latest {latest} BPM, session min {min}, average {avg}, max {max} BPM",
+  "@statHrWaveformSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "latest": {
+        "type": "int"
+      },
+      "min": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "statHrWindowStatsTitle": "Window Statistics",
+  "statHr24h": "24H",
+  "statHr7d": "7D",
+  "statHr30d": "30D",
+  "statHrStatMin": "Min",
+  "statHrStatAvg": "Avg",
+  "statHrStatMax": "Max",
+  "statHrStatActive": "Active",
+  "statHrStatBurn": "Burn",
+  "statHrPairWatchTitle": "Pair Wear OS Watch",
+  "statHrPairWatchSubtitle": "Open Pawsitive WatchApp, tap Link to get a 6-digit code, and approve it below.",
+  "statHrApproveBtn": "Approve",
+  "statHrAutoPairBtn": "Auto-Pair Connected Watch (Bluetooth)",
+  "statHrIdleStatus": "Idle — Ready to stream or monitor live heart rate",
+  "statCoreWearUnavailable": "Wear companion unavailable",
+  "statCoreWearPlayUnavailable": "Wear OS Play Services unavailable",
+  "statCoreWearPushFailed": "Wear push failed",
+  "statCoreWearConfigureUrlFirst": "Configure Server URL in Cloud Sync first.",
+  "statCoreWearHttpsRequired": "Server URL requires HTTPS (or enable insecure LAN HTTP opt-in).",
+  "statCoreWearUnreachable": "Could not reach Wear OS Data Layer.",
+  "statCoreWearSyncedCount": "Synced server URL to {count} connected watch(es).",
+  "@statCoreWearSyncedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreWearQueued": "Server URL queued in Wear OS Data Layer for watch.",
+  "statCoreWearSignInFirst": "Sign in and configure Server URL in Cloud Sync first.",
+  "statCoreWearUrlSentGetCode": "Server URL sent to watch! Tap \"Get code\" on your watch to finish pairing.",
+  "statCoreWearUrlQueuedOpenPair": "Server URL queued for watch! Open watch Pair screen when connected to finish pairing.",
+  "statCoreWearAutoPairedCount": "Auto-paired {count} connected watch(es) with scoped telemetry token!",
+  "@statCoreWearAutoPairedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreWearAutoPairQueued": "Config synced to Wear OS Data Layer — watch will auto-pair when in Bluetooth range.",
+  "statCoreTelConfigureSync": "Configure Server URL & Token in Settings → Cloud Sync first",
+  "statCoreTelHttpsRequired": "HTTPS/WSS is required unless insecure LAN HTTP is enabled in Cloud Sync",
+  "statCoreTelConnectingWs": "Connecting to live server stream...",
+  "statCoreTelConnectedWs": "Connected to live telemetry stream",
+  "statCoreTelWsError": "Live WebSocket error — check server connection",
+  "statCoreTelWsDisconnected": "Live telemetry stream disconnected",
+  "statCoreTelWsFailed": "WebSocket connection failed: {error}",
+  "@statCoreTelWsFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelDisconnectedStream": "Disconnected from live stream",
+  "statCoreTelPushedBpm": "Pushed {bpm} BPM to server",
+  "@statCoreTelPushedBpm": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreTelServerPaused423": "Server telemetry ingestion is paused (HTTP 423)",
+  "statCoreTelEnter6Digit": "Enter the 6-digit pairing code shown on your watch.",
+  "statCoreTelConfigureSyncPeriod": "Configure Server URL & Token in Settings → Cloud Sync first.",
+  "statCoreTelWatchPaired": "Watch paired! A scoped telemetry token was sent to your watch.",
+  "statCoreTelPairingFailedHttp": "Pairing failed (HTTP {code}). Check the code or token.",
+  "@statCoreTelPairingFailedHttp": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreTelApproveFailed": "Unable to approve watch code: {error}",
+  "@statCoreTelApproveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBlePermDenied": "Bluetooth permission denied. Grant Nearby Devices permission in Settings.",
+  "statCoreTelBleUnsupported": "Bluetooth LE is not supported on this device",
+  "statCoreTelBleScanning": "Scanning for Heart Rate monitors...",
+  "statCoreTelBleScanFailed": "Failed to start BLE scan: {error}",
+  "@statCoreTelBleScanFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleConnecting": "Connecting to {name}...",
+  "@statCoreTelBleConnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleDisconnectedFrom": "Disconnected from {name}",
+  "@statCoreTelBleDisconnectedFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleNoHrService": "{name} does not expose Heart Rate Service (0x180D)",
+  "@statCoreTelBleNoHrService": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleStreaming": "Streaming {bpm} BPM from {name}",
+  "@statCoreTelBleStreaming": {
+    "placeholders": {
+      "bpm": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleConnected": "Connected to {name} — Streaming 0x180D GATT",
+  "@statCoreTelBleConnected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleConnFailed": "Connection failed: {error}",
+  "@statCoreTelBleConnFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreTelBleMonitorDisconnected": "BLE Heart Rate monitor disconnected",
+  "statCoreTelBleDefaultName": "Heart Rate Monitor",
+  "statCoreSyncOffline": "Offline",
+  "statCoreSyncSyncing": "Syncing...",
+  "statCoreSyncVaultLocked": "Vault locked",
+  "statCoreSyncSynced": "Synced",
+  "statCoreSyncNoServer": "No sync server configured",
+  "statCoreSyncHttpsRequired": "HTTPS required (enable insecure HTTP opt-in for LAN servers)",
+  "statCoreSyncHttpStatus": "Server returned HTTP {code}",
+  "@statCoreSyncHttpStatus": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreSyncCompatible": "Compatible with server",
+  "statCoreSyncProtocolUnsupported": "Protocol v{server} unsupported (Client expects v{client})",
+  "@statCoreSyncProtocolUnsupported": {
+    "placeholders": {
+      "server": {
+        "type": "int"
+      },
+      "client": {
+        "type": "int"
+      }
+    }
+  },
+  "statCoreSyncUpdateRequired": "Update required: server requires v{minVersion}+ (installed v{clientVersion})",
+  "@statCoreSyncUpdateRequired": {
+    "placeholders": {
+      "minVersion": {
+        "type": "String"
+      },
+      "clientVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreSyncExactMatch": "Exact version match",
+  "statCoreSyncMajorMismatch": "Major version mismatch (Client v{clientVersion} vs Server v{serverVersion})",
+  "@statCoreSyncMajorMismatch": {
+    "placeholders": {
+      "clientVersion": {
+        "type": "String"
+      },
+      "serverVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreSyncMinorDiff": "Minor/patch difference (Client v{clientVersion} vs Server v{serverVersion})",
+  "@statCoreSyncMinorDiff": {
+    "placeholders": {
+      "clientVersion": {
+        "type": "String"
+      },
+      "serverVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "statCoreSyncUnreachable": "Unable to reach server",
+  "statCoreWidgetTapToLog": "Tap to log",
+  "statCoreReminderChannelName": "Daily Reminders",
+  "statCoreReminderChannelDesc": "Reminders to log your daily mood and habits",
+  "statCoreBiometricReason": "Authenticate to access Pawsitive"
+}

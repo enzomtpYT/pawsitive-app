@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/localization/l10n_context.dart';
 import '../../domain/models/reminder.dart';
 
 class ReminderEditDialog extends StatefulWidget {
@@ -38,23 +39,7 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
   late TextEditingController _messageController;
   late Set<int> _selectedDays;
   late bool _skipIfLogged;
-
-  static const List<({int isoDay, String short})> _weekdays = [
-    (isoDay: 1, short: 'M'),
-    (isoDay: 2, short: 'T'),
-    (isoDay: 3, short: 'W'),
-    (isoDay: 4, short: 'T'),
-    (isoDay: 5, short: 'F'),
-    (isoDay: 6, short: 'S'),
-    (isoDay: 7, short: 'S'),
-  ];
-
-  static const List<String> _presets = [
-    'How was your day today?',
-    'Time to log your mood!',
-    'Take a moment to reflect on your day ✨',
-    'How are you feeling right now?',
-  ];
+  bool _initializedDefaultMsg = false;
 
   @override
   void initState() {
@@ -66,14 +51,23 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
       );
       _messageController =
           TextEditingController(text: widget.reminder!.effectiveMessage);
-      _selectedDays = Set<int>.from(Reminder.normalizeDays(widget.reminder!.days));
+      _selectedDays =
+          Set<int>.from(Reminder.normalizeDays(widget.reminder!.days));
       _skipIfLogged = widget.reminder!.skipIfLogged;
     } else {
       _selectedTime = const TimeOfDay(hour: 20, minute: 0);
-      _messageController =
-          TextEditingController(text: Reminder.defaultMessage);
+      _messageController = TextEditingController();
       _selectedDays = Set<int>.from(Reminder.allDays);
       _skipIfLogged = false;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedDefaultMsg && widget.reminder == null) {
+      _initializedDefaultMsg = true;
+      _messageController.text = context.l10n.setBReminderDefaultMsg;
     }
   }
 
@@ -153,225 +147,247 @@ class _ReminderEditDialogState extends State<ReminderEditDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              isEditing ? 'Edit Daily Reminder' : 'New Daily Reminder',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Time Selector Card
-            InkWell(
-              onTap: _pickTime,
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-                child: Row(
+                const SizedBox(height: 16),
+                Text(
+                  isEditing
+                      ? context.l10n.setBEditDailyReminder
+                      : context.l10n.setBNewDailyReminder,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Time Selector Card
+                InkWell(
+                  onTap: _pickTime,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: theme.colorScheme.outlineVariant
+                            .withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.access_time_filled_rounded,
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                context.l10n.setBReminderTime,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _formatTime(context, _selectedTime),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _pickTime,
+                          icon:
+                              const Icon(Icons.edit_calendar_rounded, size: 18),
+                          label: Text(context.l10n.setBChange),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Repeat Days (ISO 1=Mon..7=Sun)
+                Text(
+                  context.l10n.setBRepeatDays,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        shape: BoxShape.circle,
+                    (isoDay: 1, short: context.l10n.setBWeekdayInitialMon),
+                    (isoDay: 2, short: context.l10n.setBWeekdayInitialTue),
+                    (isoDay: 3, short: context.l10n.setBWeekdayInitialWed),
+                    (isoDay: 4, short: context.l10n.setBWeekdayInitialThu),
+                    (isoDay: 5, short: context.l10n.setBWeekdayInitialFri),
+                    (isoDay: 6, short: context.l10n.setBWeekdayInitialSat),
+                    (isoDay: 7, short: context.l10n.setBWeekdayInitialSun),
+                  ].map((day) {
+                    final selected = _selectedDays.contains(day.isoDay);
+                    return FilterChip(
+                      label: Text(
+                        day.short,
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
                       ),
-                      child: Icon(
-                        Icons.access_time_filled_rounded,
-                        color: theme.colorScheme.onPrimaryContainer,
-                      ),
+                      selected: selected,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      onSelected: (on) {
+                        setState(() {
+                          if (on) {
+                            _selectedDays.add(day.isoDay);
+                          } else if (_selectedDays.length > 1) {
+                            _selectedDays.remove(day.isoDay);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    context.l10n.setBSkipIfLoggedTitle,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    context.l10n.setBSkipIfLoggedSubtitle,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  value: _skipIfLogged,
+                  onChanged: (val) => setState(() => _skipIfLogged = val),
+                ),
+                const SizedBox(height: 16),
+
+                // Message text field
+                Text(
+                  context.l10n.setBNotificationMessage,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _messageController,
+                  decoration: InputDecoration(
+                    hintText: context.l10n.setBReminderDefaultMsg,
+                    prefixIcon: const Icon(Icons.edit_note_rounded),
+                    filled: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
                     ),
-                    const SizedBox(width: 16),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.clear_rounded, size: 18),
+                      onPressed: () => _messageController.clear(),
+                    ),
+                  ),
+                  maxLines: 2,
+                  minLines: 1,
+                ),
+                const SizedBox(height: 12),
+
+                // Quick presets
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    context.l10n.setBReminderDefaultMsg,
+                    context.l10n.setBReminderPreset2,
+                    context.l10n.setBReminderPreset3,
+                    context.l10n.setBReminderPreset4,
+                  ].map((preset) {
+                    return ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      label: Text(
+                        preset,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _messageController.text = preset;
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 24),
+
+                // Action Buttons
+                Row(
+                  children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Reminder Time',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _formatTime(context, _selectedTime),
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
+                        ),
+                        child: Text(context.l10n.cancel),
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: _pickTime,
-                      icon: const Icon(Icons.edit_calendar_rounded, size: 18),
-                      label: const Text('Change'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _submit,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        child: Text(isEditing
+                            ? context.l10n.setBSaveChanges
+                            : context.l10n.setBAddReminder),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Repeat Days (ISO 1=Mon..7=Sun)
-            Text(
-              'Repeat Days',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: _weekdays.map((day) {
-                final selected = _selectedDays.contains(day.isoDay);
-                return FilterChip(
-                  label: Text(
-                    day.short,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                  selected: selected,
-                  showCheckmark: false,
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  onSelected: (on) {
-                    setState(() {
-                      if (on) {
-                        _selectedDays.add(day.isoDay);
-                      } else if (_selectedDays.length > 1) {
-                        _selectedDays.remove(day.isoDay);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 12),
-
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Skip if already logged today',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              ),
-              subtitle: const Text(
-                'Auto-dismisses today\'s reminder once you log a mood',
-                style: TextStyle(fontSize: 12),
-              ),
-              value: _skipIfLogged,
-              onChanged: (val) => setState(() => _skipIfLogged = val),
-            ),
-            const SizedBox(height: 16),
-
-            // Message text field
-            Text(
-              'Notification Message',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _messageController,
-              decoration: InputDecoration(
-                hintText: Reminder.defaultMessage,
-                prefixIcon: const Icon(Icons.edit_note_rounded),
-                filled: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.clear_rounded, size: 18),
-                  onPressed: () => _messageController.clear(),
-                ),
-              ),
-              maxLines: 2,
-              minLines: 1,
-            ),
-            const SizedBox(height: 12),
-
-            // Quick presets
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _presets.map((preset) {
-                return ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  label: Text(
-                    preset,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _messageController.text = preset;
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 24),
-
-            // Action Buttons
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: const Text('Cancel'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _submit,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: Text(isEditing ? 'Save Changes' : 'Add Reminder'),
-                  ),
-                ),
               ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
   }
 }
